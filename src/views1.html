@@ -1,0 +1,144 @@
+<!-- ============ PANEL ============ -->
+<section class="view activa" id="view-panel">
+  <div class="view-head">
+    <div>
+      <h1>Panel de control</h1>
+      <p id="panelSubtitulo">Visión consolidada de documentos, procesos, activos y energía.</p>
+    </div>
+    <div class="view-actions">
+      <span class="meta" id="panelGenerado"></span>
+    </div>
+  </div>
+
+  <div class="kpis" id="panelKpis"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head">
+        <h2>⚡ Consumo eléctrico · 24 h vs 24 h previas</h2>
+        <span class="hint" id="panelEnergiaVar"></span>
+      </div>
+      <div class="chart" id="panelChart"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>🚨 Alarmas activas</h2>
+        <span class="pill-count" id="panelAlarmasCount">0</span>
+      </div>
+      <div class="list" id="panelAlarmas"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>📋 Semáforo documental</h2>
+        <span class="hint" id="panelGestorFuente"></span>
+      </div>
+      <div id="panelSemaforo"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>⚙️ Procesos y SLA</h2>
+        <span class="hint" id="panelProcesosHint"></span>
+      </div>
+      <div id="panelProcesos"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>📄 Próximos vencimientos</h2>
+      </div>
+      <div class="list" id="panelVencimientos"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>🔌 Estado técnico</h2>
+        <span class="hint" id="panelSync"></span>
+      </div>
+      <div class="estado-tec" id="panelEstado"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ENERGÍA ============ -->
+<section class="view" id="view-energia">
+  <div class="view-head">
+    <div>
+      <h1>Energía</h1>
+      <p>Telemetría de consumo eléctrico por sede, línea base histórica y detección de anomalías.</p>
+    </div>
+    <div class="view-actions">
+      <button class="btn ghost mini" data-horas="24">24 h</button>
+      <button class="btn ghost mini" data-horas="72">72 h</button>
+      <button class="btn ghost mini" data-horas="168">7 días</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="energiaKpis"></div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-head">
+      <h2>Curva de consumo</h2>
+      <span class="hint" id="energiaNota"></span>
+    </div>
+    <div class="chart" id="energiaChart"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Alertas de energía</h2>
+      <span class="hint">Detección automática sobre la línea base</span>
+    </div>
+    <div class="list" id="energiaAlarmas"></div>
+  </div>
+</section>
+
+<!-- ============ DOCUMENTOS ============ -->
+<section class="view" id="view-documentos">
+  <div class="view-head">
+    <div>
+      <h1>Documentos</h1>
+      <p>Expedientes de proveedores, vencimientos y control documental. Los archivos se guardan en Drive.</p>
+    </div>
+    <div class="view-actions">
+      <button class="btn" id="btnNuevoDocumento">＋ Cargar documento</button>
+    </div>
+  </div>
+
+  <div class="summaries" id="docsResumen"></div>
+
+  <div class="toolbar">
+    <input type="text" id="docsBuscar" placeholder="Buscar documento o proveedor…">
+    <select id="docsTipo"><option value="">Todos los tipos</option></select>
+    <select id="docsEstado">
+      <option value="">Todos los estados</option>
+      <option value="vigente">Vigente</option>
+      <option value="por_vencer">Por vencer</option>
+      <option value="vencido">Vencido</option>
+      <option value="archivado">Archivado</option>
+    </select>
+    <span class="meta" id="docsTotal"></span>
+  </div>
+
+  <div class="card table-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Documento</th>
+          <th>Proveedor</th>
+          <th>Tipo</th>
+          <th>Vence</th>
+          <th>Estado</th>
+          <th style="text-align:right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="docsTabla"></tbody>
+    </table>
+    <div class="vacio hidden" id="docsVacio">
+      <span class="big">📄</span>
+      No hay documentos que coincidan con el filtro.
+    </div>
+  </div>
+</section>

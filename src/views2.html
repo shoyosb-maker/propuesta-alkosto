@@ -1,0 +1,87 @@
+<!-- ============ PROCESOS ============ -->
+<section class="view" id="view-procesos">
+  <div class="view-head">
+    <div>
+      <h1>Procesos</h1>
+      <p>Cola de aprobaciones y órdenes con SLA. Aprobar o rechazar aquí actualiza documentos, proveedores y activos.</p>
+    </div>
+    <div class="view-actions">
+      <button class="btn ghost mini" data-proc-filtro="abiertos">Abiertos</button>
+      <button class="btn ghost mini" data-proc-filtro="">Todos</button>
+    </div>
+  </div>
+
+  <div class="summaries" id="procResumen"></div>
+
+  <div class="card table-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Proceso</th>
+          <th>Referencia</th>
+          <th>Prioridad</th>
+          <th>SLA</th>
+          <th>Estado</th>
+          <th style="text-align:right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="procTabla"></tbody>
+    </table>
+    <div class="vacio hidden" id="procVacio">
+      <span class="big">⚙️</span>
+      No hay procesos en este filtro.
+    </div>
+  </div>
+</section>
+
+<!-- ============ ACTIVOS ============ -->
+<section class="view" id="view-activos">
+  <div class="view-head">
+    <div>
+      <h1>Activos e infraestructura</h1>
+      <p>Disponibilidad de equipos críticos, estado operativo y programación de mantenimiento.</p>
+    </div>
+    <div class="view-actions">
+      <select id="activosTipo" class="selector"><option value="">Todos los tipos</option></select>
+      <select id="activosEstado" class="selector">
+        <option value="">Todos los estados</option>
+        <option value="operativo">Operativo</option>
+        <option value="alerta">Alerta</option>
+        <option value="critico">Crítico</option>
+        <option value="mantenimiento">En mantenimiento</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="summaries" id="activosResumen"></div>
+
+  <div class="grid-2" id="activosGrid"></div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="card-head"><h2>Mantenimientos próximos (≤ 15 días)</h2></div>
+    <div class="list" id="activosProximos"></div>
+  </div>
+</section>
+
+<!-- ============ SEGURIDAD ============ -->
+<section class="view" id="view-seguridad">
+  <div class="view-head">
+    <div>
+      <h1>Seguridad electrónica</h1>
+      <p>Estado de CCTV, control de acceso y alarmas de seguridad de todas las sedes.</p>
+    </div>
+  </div>
+
+  <div class="kpis" id="seguridadKpis"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Alarmas de seguridad</h2><span class="pill-count" id="segAlarmasCount">0</span></div>
+      <div class="list" id="segAlarmas"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Equipos de seguridad</h2></div>
+      <div class="list" id="segActivos"></div>
+    </div>
+  </div>
+</section>

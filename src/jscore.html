@@ -1,0 +1,369 @@
+<script>
+'use strict';
+
+/* ================= estado global ================= */
+var HMI = {
+  state: {
+    vista: 'panel',
+    sedeId: '',
+    usuarioId: 'USR-004',
+    config: {},
+    datos: {},
+    sedes: [],
+    usuarios: [],
+    catalogos: {},
+    proveedores: [],
+    hoy: '',
+    energiaHoras: 24,
+    procFiltro: 'abiertos',
+    chatIniciado: false
+  }
+};
+
+var VISTAS = {};
+
+/* ================= capa de comunicación ================= */
+function api(nombre, args) {
+  return new Promise(function (resolve, reject) {
+    var runner = google.script.run
+      .withSuccessHandler(function (respuesta) {
+        if (respuesta && respuesta.ok === false) {
+          reject(new Error(respuesta.error || 'La operación no se pudo completar'));
+          return;
+        }
+        resolve(respuesta || {});
+      })
+      .withFailureHandler(function (error) {
+        reject(new Error((error && error.message) || 'No se pudo conectar con el servidor'));
+      });
+    if (typeof runner[nombre] !== 'function') {
+      reject(new Error('Función no disponible: ' + nombre));
+      return;
+    }
+    runner[nombre](args || {});
+  });
+}
+
+/* ================= utilidades de UI ================= */
+function $(sel, raiz) { return (raiz || document).querySelector(sel); }
+function $$(sel, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(sel)); }
+function esc(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function txt(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+function num(v, def) { var n = Number(v); return isNaN(n) ? (def || 0) : n; }
+function fmtNum(v) { return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(num(v)); }
+function fmtDec(v) { return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(num(v)); }
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function fmtFecha(iso) {
+  var s = txt(iso);
+  if (!s) return '—';
+  var p = s.slice(0, 10).split('-');
+  if (p.length !== 3) return s;
+  var meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  return Number(p[2]) + ' ' + meses[Number(p[1]) - 1] + ' ' + p[0];
+}
+function fmtHora(iso) {
+  var s = txt(iso);
+  if (s.length < 16) return '—';
+  return s.slice(11, 16);
+}
+function fmtFechaHora(iso) { return txt(iso) ? fmtFecha(iso) + ' · ' + fmtHora(iso) : '—'; }
+function fmtBytes(b) {
+  var n = num(b);
+  if (!n) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function chip(estado, etiqueta) {
+  var mapa = {
+    vigente: 'Vigente', por_vencer: 'Por vencer', vencido: 'Vencido', archivado: 'Archivado',
+    pendiente: 'Pendiente', en_curso: 'En curso', aprobado: 'Aprobado', rechazado: 'Rechazado',
+    represado: 'Represado', activa: 'Activa', reconocida: 'Reconocida', resuelta: 'Resuelta',
+    operativo: 'Operativo', alerta: 'Alerta', critico: 'Crítico', mantenimiento: 'En mantenimiento',
+    critica: 'Crítica', alta: 'Alta', media: 'Media', baja: 'Baja'
+  };
+  return '<span class="chip ' + esc(estado) + '">' + esc(etiqueta || mapa[estado] || estado) + '</span>';
+}
+function deltaHTML(v) {
+  var clase = num(v) > 0 ? 'sube' : (num(v) < 0 ? 'baja' : 'neutro');
+  var signo = num(v) > 0 ? '+' : '';
+  return '<span class="delta ' + clase + '">' + signo + fmtDec(v) + '%</span>';
+}
+function diasTexto(dias) {
+  if (dias === null || dias === undefined) return 'Sin fecha';
+  if (dias < 0) return 'Vencido hace ' + Math.abs(dias) + ' d';
+  if (dias === 0) return 'Vence hoy';
+  return 'Vence en ' + dias + ' d';
+}
+function nombreSedeActual() {
+  if (!HMI.state.sedeId) return 'Todas las sedes';
+  var s = HMI.state.sedes.filter(function (x) { return x.id === HMI.state.sedeId; })[0];
+  return s ? s.nombre : 'Todas las sedes';
+}
+function usuarioActual() {
+  var u = HMI.state.usuarios.filter(function (x) { return x.id === HMI.state.usuarioId; })[0];
+  return u ? u.nombre : 'Usuario';
+}
+function iconoAlarma(severidad) {
+  if (severidad === 'critica') return '!';
+  if (severidad === 'alta') return '▲';
+  if (severidad === 'media') return '•';
+  return 'i';
+}
+function kpiCard(opciones) {
+  var barra = opciones.barra === undefined ? '' :
+    '<div class="barra ' + (opciones.barraClase || '') + '"><i style="width:' +
+    Math.max(0, Math.min(100, num(opciones.barra))) + '%"></i></div>';
+  return '<div class="kpi ' + (opciones.clase || '') + '">' +
+    '<div class="k-label">' + esc(opciones.label) + '</div>' +
+    '<div class="k-valor">' + opciones.valor + (opciones.unidad ? '<small>' + esc(opciones.unidad) + '</small>' : '') + '</div>' +
+    '<div class="k-pie">' + (opciones.pie || '') + '</div>' + barra + '</div>';
+}
+function vacioHTML(icono, mensaje) {
+  return '<div class="vacio"><span class="big">' + icono + '</span>' + esc(mensaje) + '</div>';
+}
+
+/* ================= toasts ================= */
+function toast(mensaje, tipo) {
+  var caja = document.createElement('div');
+  caja.className = 'toast ' + (tipo || 'exito');
+  caja.textContent = mensaje;
+  $('#toasts').appendChild(caja);
+  setTimeout(function () {
+    caja.style.opacity = '0';
+    caja.style.transform = 'translateY(6px)';
+    caja.style.transition = '.25s';
+    setTimeout(function () { caja.remove(); }, 260);
+  }, 4200);
+}
+
+/* ================= modales ================= */
+function abrirModal(id) {
+  var m = document.getElementById(id);
+  if (m) m.classList.add('abierto');
+}
+function cerrarModales() {
+  $$('.modal-fondo').forEach(function (m) { m.classList.remove('abierto'); });
+}
+document.addEventListener('click', function (e) {
+  if (e.target.hasAttribute && e.target.hasAttribute('data-cerrar-modal')) cerrarModales();
+  if (e.target.classList && e.target.classList.contains('modal-fondo')) cerrarModales();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') cerrarModales();
+});
+
+/* ================= archivos ================= */
+function leerArchivoBase64(archivo) {
+  return new Promise(function (resolve, reject) {
+    var lector = new FileReader();
+    lector.onerror = function () { reject(new Error('No se pudo leer el archivo')); };
+    lector.onload = function () {
+      var resultado = String(lector.result || '');
+      resolve({
+        nombre: archivo.name,
+        mimeType: archivo.type || 'application/octet-stream',
+        base64: resultado.indexOf(',') !== -1 ? resultado.split(',')[1] : resultado
+      });
+    };
+    lector.readAsDataURL(archivo);
+  });
+}
+
+/* ================= gráficos ================= */
+function graficoLineas(contenedor, opciones) {
+  var etiquetas = opciones.etiquetas || [];
+  var series = opciones.series || [];
+  var ancho = 860;
+  var alto = opciones.alto || 240;
+  var pad = { izq: 46, der: 14, arr: 14, abajo: 26 };
+  var max = 0;
+  series.forEach(function (s) {
+    (s.valores || []).forEach(function (v) { if (num(v) > max) max = num(v); });
+  });
+  max = max > 0 ? max * 1.12 : 10;
+
+  function x(i) {
+    var n = Math.max(1, etiquetas.length - 1);
+    return pad.izq + (i / n) * (ancho - pad.izq - pad.der);
+  }
+  function y(v) {
+    return alto - pad.abajo - (num(v) / max) * (alto - pad.arr - pad.abajo);
+  }
+
+  var svg = ['<svg viewBox="0 0 ' + ancho + ' ' + alto + '" preserveAspectRatio="xMidYMid meet" role="img">'];
+  for (var g = 0; g <= 4; g++) {
+    var valor = (max / 4) * g;
+    var yy = y(valor);
+    svg.push('<line x1="' + pad.izq + '" x2="' + (ancho - pad.der) + '" y1="' + yy.toFixed(1) +
+      '" y2="' + yy.toFixed(1) + '" stroke="#243049" stroke-width="1" stroke-dasharray="' + (g === 0 ? '0' : '3 4') + '"/>');
+    svg.push('<text x="' + (pad.izq - 8) + '" y="' + (yy + 4).toFixed(1) +
+      '" fill="#8892a8" font-size="10" text-anchor="end">' + fmtNum(valor) + '</text>');
+  }
+
+  var salto = Math.max(1, Math.ceil(etiquetas.length / 8));
+  etiquetas.forEach(function (etiqueta, i) {
+    if (i % salto !== 0 && i !== etiquetas.length - 1) return;
+    svg.push('<text x="' + x(i).toFixed(1) + '" y="' + (alto - 8) +
+      '" fill="#8892a8" font-size="10" text-anchor="middle">' + esc(etiqueta) + '</text>');
+  });
+
+  series.forEach(function (serie) {
+    var valores = serie.valores || [];
+    if (!valores.length) return;
+    var puntos = valores.map(function (v, i) { return x(i).toFixed(1) + ',' + y(v).toFixed(1); });
+    if (serie.area) {
+      var area = 'M' + x(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' +
+        puntos.join(' L') + ' L' + x(valores.length - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z';
+      svg.push('<path d="' + area + '" fill="' + serie.color + '" opacity="0.09"/>');
+    }
+    svg.push('<polyline points="' + puntos.join(' ') + '" fill="none" stroke="' + serie.color +
+      '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>');
+    valores.forEach(function (v, i) {
+      if (i % Math.max(1, Math.ceil(valores.length / 24)) !== 0) return;
+      svg.push('<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.4" fill="' + serie.color + '">' +
+        '<title>' + esc((etiquetas[i] || '') + ' · ' + fmtDec(v)) + '</title></circle>');
+    });
+  });
+  svg.push('</svg>');
+
+  var leyenda = '<div class="leyenda">' + series.map(function (s) {
+    return '<span><b style="background:' + s.color + '"></b>' + esc(s.nombre) + '</span>';
+  }).join('') + '</div>';
+
+  contenedor.innerHTML = svg.join('') + leyenda;
+}
+
+/* ================= shell ================= */
+function actualizarChipGestor(config) {
+  var c = config || HMI.state.config;
+  $('#chipGestorNombre').textContent = c.gestorNombre || 'Smart Documents';
+  $('#chipGestorTag').textContent = c.gestorCustom ? 'PROPIO' : 'BASE';
+}
+
+function llenarSedeSelect() {
+  var sel = $('#selSede');
+  var opciones = ['<option value="">🏢 Todas las sedes</option>'];
+  HMI.state.sedes.forEach(function (s) {
+    opciones.push('<option value="' + esc(s.id) + '">📍 ' + esc(s.nombre) + '</option>');
+  });
+  sel.innerHTML = opciones.join('');
+  sel.value = HMI.state.sedeId;
+}
+
+function llenarUsuarioSelect() {
+  var sel = $('#selUsuario');
+  sel.innerHTML = HMI.state.usuarios.map(function (u) {
+    return '<option value="' + esc(u.id) + '">' + esc(u.nombre) + '</option>';
+  }).join('');
+  sel.value = HMI.state.usuarioId;
+}
+
+function actualizarContadores(panel) {
+  if (!panel || !panel.kpis) return;
+  var docs = num(panel.semaforo.porVencer) + num(panel.semaforo.vencidos);
+  $('#contDocs').textContent = docs;
+  $('#contProc').textContent = num(panel.kpis.procesosPendientes) + num(panel.kpis.procesosRepresados);
+}
+
+function navegar(vista) {
+  var config = VISTAS[vista] ? vista : 'panel';
+  HMI.state.vista = config;
+  $$('#nav button').forEach(function (b) {
+    b.classList.toggle('activo', b.getAttribute('data-view') === config);
+  });
+  $$('.view').forEach(function (v) { v.classList.toggle('activa', v.id === 'view-' + config); });
+  $('#crumb').textContent = VISTAS[config].titulo;
+  var contenedor = document.getElementById('view-' + config);
+  if (contenedor) contenedor.classList.add('cargando-vista');
+  Promise.resolve()
+    .then(function () { return VISTAS[config].render(); })
+    .catch(function (error) { toast(error.message, 'error'); })
+    .then(function () { if (contenedor) contenedor.classList.remove('cargando-vista'); });
+}
+
+function refrescar() {
+  var boton = $('#btnRefrescar');
+  boton.classList.add('girando');
+  var vista = HMI.state.vista;
+  if (VISTAS[vista]) {
+    Promise.resolve(VISTAS[vista].render())
+      .catch(function (error) { toast(error.message, 'error'); })
+      .then(function () { boton.classList.remove('girando'); });
+  } else {
+    boton.classList.remove('girando');
+  }
+}
+
+function enlazarShell() {
+  $$('#nav button').forEach(function (boton) {
+    boton.addEventListener('click', function () { navegar(boton.getAttribute('data-view')); });
+  });
+  $('#selSede').addEventListener('change', function (e) {
+    HMI.state.sedeId = e.target.value;
+    toast('Sede: ' + nombreSedeActual(), 'info');
+    if (VISTAS[HMI.state.vista]) VISTAS[HMI.state.vista].render().catch(function (err) { toast(err.message, 'error'); });
+  });
+  $('#selUsuario').addEventListener('change', function (e) {
+    HMI.state.usuarioId = e.target.value;
+    toast('Sesión: ' + usuarioActual(), 'info');
+  });
+  $('#btnRefrescar').addEventListener('click', refrescar);
+}
+
+/* ================= arranque ================= */
+async function iniciarHMI() {
+  try {
+    var datos = await api('apiBootstrap');
+    HMI.state.config = datos.config;
+    HMI.state.sedes = datos.sedes;
+    HMI.state.usuarios = datos.usuarios;
+    HMI.state.catalogos = datos.catalogos;
+    HMI.state.hoy = datos.hoy;
+    HMI.state.usuarioId = datos.usuarioPorDefecto || (datos.usuarios[0] && datos.usuarios[0].id) || 'USR-004';
+
+    llenarSedeSelect();
+    llenarUsuarioSelect();
+    actualizarChipGestor();
+    enlazarShell();
+    arrancarReloj();
+
+    await navegar('panel');
+    $('#boot').classList.add('oculto');
+    setTimeout(function () { var b = $('#boot'); if (b) b.style.display = 'none'; }, 400);
+
+    setInterval(function () {
+      if (HMI.state.vista === 'panel' || HMI.state.vista === 'energia') {
+        VISTAS[HMI.state.vista].render().catch(function () { /* silencioso */ });
+      }
+    }, 60000);
+  } catch (error) {
+    $('#boot').innerHTML = '<div class="caja" style="max-width:420px;padding:20px">' +
+      '<b style="color:var(--red)">No se pudo iniciar el HMI</b>' +
+      '<div style="margin:10px 0 16px;line-height:1.6">' + esc(error.message) + '</div>' +
+      '<button class="btn" onclick="location.reload()">Reintentar</button></div>';
+  }
+}
+
+var _reloj = null;
+function arrancarReloj() {
+  if (_reloj) clearInterval(_reloj);
+  _reloj = setInterval(function () {
+    var el = $('#liveTexto');
+    if (!el) return;
+    var d = new Date();
+    el.textContent = 'En vivo · ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }, 30000);
+  var el = $('#liveTexto');
+  if (el) {
+    var d = new Date();
+    el.textContent = 'En vivo · ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+}
+
+document.addEventListener('DOMContentLoaded', iniciarHMI);
+</script>

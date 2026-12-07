@@ -1,0 +1,338 @@
+<script>
+'use strict';
+
+/* ================= DOCUMENTOS ================= */
+async function renderDocumentos() {
+  prepararFiltrosDocumentos_();
+  var filtros = {
+    sedeId: HMI.state.sedeId,
+    q: $('#docsBuscar').value,
+    tipo: $('#docsTipo').value,
+    estado: $('#docsEstado').value
+  };
+  var d = await api('apiListarDocumentos', filtros);
+  HMI.state.proveedores = d.proveedores || [];
+
+  var r = d.resumen;
+  $('#docsResumen').innerHTML = [
+    sumItem_('Documentos', r.total, 'cyan'),
+    sumItem_('Vigentes', r.vigentes, 'verde'),
+    sumItem_('Por vencer', r.porVencer, 'ambar'),
+    sumItem_('Vencidos', r.vencidos, 'rojo'),
+    sumItem_('Archivados', r.archivados, '')
+  ].join('');
+
+  $('#docsTotal').textContent = d.items.length + ' registros';
+  var cuerpo = $('#docsTabla');
+  cuerpo.innerHTML = d.items.map(function (doc) {
+    return '<tr>' +
+      '<td><div class="celda-titulo">' + esc(doc.nombre) + '</div>' +
+      '<span class="celda-sub">' + esc(doc.sede) + ' · v' + doc.version +
+      (doc.archivoUrl ? ' · <a href="' + esc(doc.archivoUrl) + '" target="_blank" rel="noopener">archivo</a>' : ' · sin archivo') +
+      '</span></td>' +
+      '<td>' + esc(doc.proveedor) + '</td>' +
+      '<td>' + esc(doc.tipoNombre) + '</td>' +
+      '<td>' + fmtFecha(doc.fechaVencimiento) + '<span class="celda-sub">' + esc(diasTexto(doc.diasRestantes)) + '</span></td>' +
+      '<td>' + chip(doc.estado) + '</td>' +
+      '<td><div class="acciones">' +
+      '<button class="btn ghost mini" data-detalle-doc="' + esc(doc.id) + '">Ver</button>' +
+      (doc.estado !== 'archivado'
+        ? '<button class="btn ghost mini" data-archivar-doc="' + esc(doc.id) + '">Archivar</button>'
+        : '') +
+      '</div></td></tr>';
+  }).join('');
+
+  $('#docsVacio').classList.toggle('hidden', d.items.length > 0);
+  enlazarTablaDocumentos_();
+}
+
+function sumItem_(etiqueta, valor, clase) {
+  var mostrado = typeof valor === 'number' ? fmtNum(valor) : esc(valor);
+  return '<div class="sum-item ' + clase + '"><div class="s-label">' + esc(etiqueta) +
+    '</div><div class="s-valor">' + mostrado + '</div></div>';
+}
+
+function prepararFiltrosDocumentos_() {
+  if (HMI._docsFiltrosBind) return;
+  HMI._docsFiltrosBind = true;
+
+  var tipo = $('#docsTipo');
+  tipo.innerHTML = '<option value="">Todos los tipos</option>' +
+    HMI.state.catalogos.tiposDocumento.map(function (t) {
+      return '<option value="' + esc(t.id) + '">' + esc(t.nombre) + '</option>';
+    }).join('');
+
+  var temporizador = null;
+  $('#docsBuscar').addEventListener('input', function () {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(function () {
+      renderDocumentos().catch(function (error) { toast(error.message, 'error'); });
+    }, 320);
+  });
+  $('#docsTipo').addEventListener('change', function () {
+    renderDocumentos().catch(function (error) { toast(error.message, 'error'); });
+  });
+  $('#docsEstado').addEventListener('change', function () {
+    renderDocumentos().catch(function (error) { toast(error.message, 'error'); });
+  });
+  $('#btnNuevoDocumento').addEventListener('click', abrirFormularioDocumento_);
+  $('#docDrop').addEventListener('click', function () { $('#docArchivo').click(); });
+  $('#docArchivo').addEventListener('change', function (e) {
+    var archivo = e.target.files && e.target.files[0];
+    $('#docArchivoTexto').innerHTML = archivo
+      ? 'Seleccionado: <b>' + esc(archivo.name) + '</b> (' + fmtBytes(archivo.size) + ')'
+      : 'Haz clic para seleccionar el archivo';
+  });
+  $('#btnGuardarDocumento').addEventListener('click', guardarDocumento_);
+}
+
+function abrirFormularioDocumento_() {
+  $('#docId').value = '';
+  $('#docNombre').value = '';
+  $('#docEmision').value = HMI.state.hoy;
+  $('#docVencimiento').value = sumarDiasCliente_(HMI.state.hoy, 365);
+  $('#docNotas').value = '';
+  $('#docVersion').value = '1';
+  $('#docArchivo').value = '';
+  $('#docArchivoTexto').textContent = 'Haz clic para seleccionar el archivo';
+  $('#docErrores').classList.add('hidden');
+  $('#modalDocTitulo').textContent = 'Cargar documento';
+
+  $('#docProveedor').innerHTML = HMI.state.proveedores.map(function (p) {
+    return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.estado === 'bloqueado' ? ' (bloqueado)' : '') + '</option>';
+  }).join('');
+  $('#docSede').innerHTML = HMI.state.sedes.map(function (s) {
+    return '<option value="' + esc(s.id) + '">' + esc(s.nombre) + '</option>';
+  }).join('');
+  if (HMI.state.sedeId) $('#docSede').value = HMI.state.sedeId;
+  $('#docTipo').innerHTML = HMI.state.catalogos.tiposDocumento.map(function (t) {
+    return '<option value="' + esc(t.id) + '">' + esc(t.nombre) + '</option>';
+  }).join('');
+
+  abrirModal('modalDocumento');
+}
+
+function sumarDiasCliente_(iso, dias) {
+  var p = txt(iso).split('-');
+  if (p.length !== 3) return iso;
+  var fecha = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+  fecha.setUTCDate(fecha.getUTCDate() + num(dias));
+  return fecha.toISOString().slice(0, 10);
+}
+
+async function guardarDocumento_() {
+  var boton = $('#btnGuardarDocumento');
+  var errores = $('#docErrores');
+  errores.classList.add('hidden');
+
+  var archivo = $('#docArchivo').files && $('#docArchivo').files[0];
+  if (archivo && archivo.size > 10 * 1024 * 1024) {
+    errores.textContent = 'El archivo supera el límite de 10 MB';
+    errores.classList.remove('hidden');
+    return;
+  }
+
+  boton.disabled = true;
+  boton.textContent = 'Guardando…';
+  try {
+    var adjunto = null;
+    if (archivo) adjunto = await leerArchivoBase64(archivo);
+
+    var respuesta = await api('apiGuardarDocumento', {
+      id: $('#docId').value,
+      nombre: $('#docNombre').value,
+      proveedorId: $('#docProveedor').value,
+      sedeId: $('#docSede').value,
+      tipo: $('#docTipo').value,
+      fechaEmision: $('#docEmision').value,
+      fechaVencimiento: $('#docVencimiento').value,
+      notas: $('#docNotas').value,
+      archivo: adjunto,
+      usuarioId: HMI.state.usuarioId
+    });
+
+    cerrarModales();
+    toast('Documento guardado' + (respuesta.procesoId ? ' · se creó el proceso ' + respuesta.procesoId : ''), 'exito');
+    await renderDocumentos();
+    actualizarContadoresDelPanel_();
+  } catch (error) {
+    errores.textContent = error.message;
+    errores.classList.remove('hidden');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = 'Guardar documento';
+  }
+}
+
+function enlazarTablaDocumentos_() {
+  $$('#docsTabla [data-detalle-doc]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      verDetalleDocumento_(boton.getAttribute('data-detalle-doc')).catch(function (error) {
+        toast(error.message, 'error');
+      });
+    });
+  });
+  $$('#docsTabla [data-archivar-doc]').forEach(function (boton) {
+    boton.addEventListener('click', async function () {
+      var id = boton.getAttribute('data-archivar-doc');
+      if (!window.confirm('¿Archivar este documento? El archivo se enviará a la papelera de Drive.')) return;
+      try {
+        await api('apiArchivarDocumento', { id: id, usuarioId: HMI.state.usuarioId });
+        toast('Documento archivado', 'info');
+        await renderDocumentos();
+        actualizarContadoresDelPanel_();
+      } catch (error) { toast(error.message, 'error'); }
+    });
+  });
+}
+
+async function verDetalleDocumento_(id) {
+  var d = await api('apiDetalleDocumento', { id: id });
+  var doc = d.documento;
+  var filas = [
+    ['Proveedor', doc.proveedor],
+    ['Sede', doc.sede],
+    ['Tipo', doc.tipoNombre],
+    ['Emisión', fmtFecha(doc.fechaEmision)],
+    ['Vencimiento', fmtFecha(doc.fechaVencimiento) + ' · ' + diasTexto(doc.diasRestantes)],
+    ['Versión', 'v' + doc.version],
+    ['Tamaño', fmtBytes(doc.tamanoBytes)],
+    ['Actualizado', fmtFechaHora(doc.actualizadoEn)]
+  ];
+  var procesos = d.procesos.length ? d.procesos.map(function (p) {
+    return '<div class="list-item"><div class="txt"><b>' + esc(p.titulo) + '</b>' +
+      '<small>' + esc(p.estado) + ' · SLA ' + fmtNum(p.slaHoras) + ' h</small></div>' +
+      '<div class="der">' + chip(p.estado) + '</div></div>';
+  }).join('') : '<div class="meta">Sin procesos asociados.</div>';
+
+  $('#detalleContenido').innerHTML =
+    '<div class="kpis" style="margin-bottom:8px">' +
+    kpiCard({ label: 'Estado', valor: chip(doc.estado), pie: diasTexto(doc.diasRestantes), clase: doc.estado === 'vencido' ? 'rojo' : 'verde' }) +
+    kpiCard({ label: 'Archivo', valor: doc.archivoUrl ? '<a href="' + esc(doc.archivoUrl) + '" target="_blank" rel="noopener">Abrir</a>' : '—', pie: doc.tieneTexto ? 'Texto extraído disponible' : 'Sin OCR' }) +
+    '</div>' +
+    '<div class="form-grid" style="margin-top:6px">' +
+    filas.map(function (f) {
+      return '<div><label class="campo">' + esc(f[0]) + '</label><div style="font-size:13px">' + esc(f[1]) + '</div></div>';
+    }).join('') +
+    '</div>' +
+    '<label class="campo">Notas</label><div style="font-size:13px;color:#c3cfe6">' + (esc(doc.notas) || '—') + '</div>' +
+    '<label class="campo">Procesos asociados</label><div class="list">' + procesos + '</div>';
+
+  abrirModal('modalDetalle');
+}
+
+async function actualizarContadoresDelPanel_() {
+  try {
+    var d = await api('apiDashboard', { sedeId: HMI.state.sedeId });
+    HMI.state.datos.panel = d;
+    actualizarContadores(d);
+  } catch (e) { /* silencioso */ }
+}
+
+/* ================= PROCESOS ================= */
+async function renderProcesos() {
+  var d = await api('apiListarProcesos', { sedeId: HMI.state.sedeId, estado: HMI.state.procFiltro });
+  var r = d.resumen;
+
+  $$('#view-procesos [data-proc-filtro]').forEach(function (b) {
+    b.classList.toggle('exito', (b.getAttribute('data-proc-filtro') || '') === (HMI.state.procFiltro || ''));
+  });
+
+  $('#procResumen').innerHTML = [
+    sumItem_('Pendientes', r.pendiente, 'ambar'),
+    sumItem_('En curso', r.en_curso, 'cyan'),
+    sumItem_('Represados', r.represado, ''),
+    sumItem_('Aprobados', r.aprobado, 'verde'),
+    sumItem_('SLA vencido', r.vencidosSla, 'rojo')
+  ].join('');
+
+  $('#procTabla').innerHTML = d.items.map(function (p) {
+    var abierto = ['pendiente', 'en_curso', 'represado'].indexOf(p.estado) !== -1;
+    var sla = p.horasRestantes === null ? '—' : (p.horasRestantes < 0
+      ? 'Vencido ' + Math.abs(Math.round(p.horasRestantes)) + ' h'
+      : Math.round(p.horasRestantes) + ' h restantes');
+    var slaClase = p.slaVencido ? 'texto-critico' : (p.horasRestantes !== null && p.horasRestantes < 12 ? 'texto-alerta' : 'texto-muted');
+
+    return '<tr>' +
+      '<td><div class="celda-titulo">' + esc(p.titulo) + '</div><span class="celda-sub">' + esc(p.tipoNombre) +
+      ' · ' + esc(p.sede) + ' · ' + esc(p.asignado) + '</span></td>' +
+      '<td>' + esc(p.referencia.nombre) + '<span class="celda-sub">' + esc(p.referencia.tipo) + '</span></td>' +
+      '<td>' + chip(p.prioridad) + '</td>' +
+      '<td class="' + slaClase + '" style="font-size:11.5px">' + esc(sla) + '</td>' +
+      '<td>' + chip(p.estado) + '</td>' +
+      '<td><div class="acciones">' + (abierto
+        ? '<button class="btn exito mini" data-aprobar="' + esc(p.id) + '">Aprobar</button>' +
+          '<button class="btn peligro mini" data-rechazar="' + esc(p.id) + '">Rechazar</button>'
+        : '<span class="meta">' + esc(fmtFecha(p.actualizadoEn)) + '</span>') +
+      '</div></td></tr>';
+  }).join('');
+
+  $('#procVacio').classList.toggle('hidden', d.items.length > 0);
+  enlazarProcesos_(d.items);
+}
+
+function enlazarProcesos_(items) {
+  if (!HMI._procFiltrosBind) {
+    HMI._procFiltrosBind = true;
+    $$('#view-procesos [data-proc-filtro]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        HMI.state.procFiltro = b.getAttribute('data-proc-filtro') || '';
+        renderProcesos().catch(function (error) { toast(error.message, 'error'); });
+      });
+    });
+    $('#btnAprobar').addEventListener('click', function () { decidirProceso_('aprobar'); });
+    $('#btnRechazar').addEventListener('click', function () { decidirProceso_('rechazar'); });
+  }
+
+  $$('#procTabla [data-aprobar]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      abrirDecision_(items, boton.getAttribute('data-aprobar'), 'aprobar');
+    });
+  });
+  $$('#procTabla [data-rechazar]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      abrirDecision_(items, boton.getAttribute('data-rechazar'), 'rechazar');
+    });
+  });
+}
+
+function abrirDecision_(items, id, intencion) {
+  var p = items.filter(function (x) { return x.id === id; })[0];
+  if (!p) return;
+  $('#decProcesoId').value = p.id;
+  $('#decTitulo').textContent = intencion === 'aprobar' ? 'Aprobar proceso' : 'Rechazar proceso';
+  $('#decInfo').innerHTML = '<b>' + esc(p.titulo) + '</b><br>' + esc(p.descripcion || '') +
+    '<br><span class="texto-muted">' + esc(p.tipoNombre) + ' · ' + esc(p.referencia.nombre) + '</span>';
+  $('#decComentario').value = '';
+  $('#decErrores').classList.add('hidden');
+  abrirModal('modalDecision');
+}
+
+async function decidirProceso_(decision) {
+  var id = $('#decProcesoId').value;
+  if (!id) return;
+  var boton = decision === 'aprobar' ? $('#btnAprobar') : $('#btnRechazar');
+  var original = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = 'Procesando…';
+  try {
+    var r = await api('apiDecidirProceso', {
+      id: id,
+      decision: decision,
+      comentario: $('#decComentario').value,
+      usuarioId: HMI.state.usuarioId
+    });
+    cerrarModales();
+    toast('Proceso ' + (decision === 'aprobar' ? 'aprobado' : 'rechazado') + ' · ' + r.efecto, decision === 'aprobar' ? 'exito' : 'info');
+    await renderProcesos();
+    actualizarContadoresDelPanel_();
+  } catch (error) {
+    var caja = $('#decErrores');
+    caja.textContent = error.message;
+    caja.classList.remove('hidden');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = original;
+  }
+}
+</script>

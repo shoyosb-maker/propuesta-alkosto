@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <?!= include('styles') ?>
+  <style>
+    .boot{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;transition:opacity .3s}
+    .boot.oculto{opacity:0;pointer-events:none}
+    .boot .caja{text-align:center;color:var(--muted);font-size:12.5px}
+    .boot .spinner{width:34px;height:34px;border-radius:50%;border:3px solid #1c2740;border-top-color:var(--cyan);margin:0 auto 14px;animation:giro .8s infinite}
+    .boot b{color:var(--cyan);display:block;font-size:14px;margin-bottom:4px}
+  </style>
+</head>
+<body>
+
+<div class="boot" id="boot">
+  <div class="caja">
+    <div class="spinner"></div>
+    <b>HMI FUNDASERINCO</b>
+    Conectando con la base operativa…
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark">H</div>
+      <div>
+        <b>HMI FUNDASERINCO</b>
+        <small>ALKOSTO 2027</small>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-view="panel" class="activo"><span class="ico">📊</span> Panel</button>
+      <button data-view="documentos"><span class="ico">📄</span> Documentos <span class="cont" id="contDocs">0</span></button>
+      <button data-view="procesos"><span class="ico">⚙️</span> Procesos <span class="cont" id="contProc">0</span></button>
+      <button data-view="activos"><span class="ico">🏢</span> Activos</button>
+      <button data-view="energia"><span class="ico">⚡</span> Energía</button>
+      <button data-view="seguridad"><span class="ico">🛡️</span> Seguridad</button>
+      <button data-view="asistente"><span class="ico">✨</span> Asistente IA</button>
+      <button data-view="gestor"><span class="ico">🛠️</span> Gestor documental</button>
+      <button data-view="bitacora"><span class="ico">🗂️</span> Bitácora</button>
+    </nav>
+    <div class="side-foot">
+      <b>v<?= version ?></b> · Datos simulados<br>
+      Cada 5 min · America/Bogota
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb" id="crumb">Panel de control</div>
+      <div class="spacer"></div>
+      <span class="chip-gestor" id="chipGestor" title="Gestor documental activo en el HMI">
+        <span id="chipGestorNombre">Smart Documents</span>
+        <span class="tag" id="chipGestorTag">BASE</span>
+      </span>
+      <select class="selector" id="selSede" title="Sede"></select>
+      <select class="selector" id="selUsuario" title="Usuario actual"></select>
+      <span class="live"><i></i><span id="liveTexto">En vivo</span></span>
+      <button class="icon-btn" id="btnRefrescar" title="Actualizar datos">↻</button>
+    </header>
+
+    <main class="contenido" id="vista">
+      <?!= include('views1') ?>
+      <?!= include('views2') ?>
+      <?!= include('views3') ?>
+    </main>
+  </div>
+</div>
+
+<!-- modales -->
+<div class="modal-fondo" id="modalDocumento">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalDocTitulo">Cargar documento</h3>
+      <button class="cerrar" data-cerrar-modal>×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="docId">
+      <div class="form-grid">
+        <div class="full">
+          <label class="campo" for="docNombre">Nombre del documento</label>
+          <input type="text" id="docNombre" maxlength="120" placeholder="Ej: Contrato de suministro 2027">
+        </div>
+        <div>
+          <label class="campo" for="docProveedor">Proveedor</label>
+          <select id="docProveedor"></select>
+        </div>
+        <div>
+          <label class="campo" for="docSede">Sede</label>
+          <select id="docSede"></select>
+        </div>
+        <div>
+          <label class="campo" for="docTipo">Tipo de documento</label>
+          <select id="docTipo"></select>
+        </div>
+        <div>
+          <label class="campo" for="docVersion">Versión</label>
+          <input type="text" id="docVersion" value="1" disabled>
+        </div>
+        <div>
+          <label class="campo" for="docEmision">Fecha de emisión</label>
+          <input type="date" id="docEmision">
+        </div>
+        <div>
+          <label class="campo" for="docVencimiento">Fecha de vencimiento</label>
+          <input type="date" id="docVencimiento">
+        </div>
+      </div>
+
+      <label class="campo">Archivo (PDF, imagen o Word · máx. 10 MB)</label>
+      <div class="archivo-drop" id="docDrop">
+        <input type="file" id="docArchivo" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xlsx" class="hidden">
+        <span id="docArchivoTexto">Haz clic para seleccionar el archivo</span>
+      </div>
+
+      <label class="campo" for="docNotas">Notas</label>
+      <textarea id="docNotas" maxlength="600" placeholder="Observaciones, número de póliza, condiciones…"></textarea>
+
+      <div id="docErrores" class="errores hidden"></div>
+    </div>
+    <div class="modal-pie">
+      <button class="btn ghost" data-cerrar-modal>Cancelar</button>
+      <button class="btn" id="btnGuardarDocumento">Guardar documento</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-fondo" id="modalDetalle">
+  <div class="modal ancho">
+    <div class="modal-head">
+      <h3>Detalle del documento</h3>
+      <button class="cerrar" data-cerrar-modal>×</button>
+    </div>
+    <div class="modal-body" id="detalleContenido"></div>
+    <div class="modal-pie">
+      <button class="btn ghost" data-cerrar-modal>Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-fondo" id="modalMantenimiento">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Programar mantenimiento</h3>
+      <button class="cerrar" data-cerrar-modal>×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="mantActivoId">
+      <label class="campo">Activo</label>
+      <input type="text" id="mantActivoNombre" disabled>
+      <label class="campo" for="mantFecha">Fecha del mantenimiento</label>
+      <input type="date" id="mantFecha">
+      <label class="campo" for="mantNotas">Notas / alcance</label>
+      <textarea id="mantNotas" maxlength="400" placeholder="Descripción del trabajo a realizar"></textarea>
+      <div id="mantErrores" class="errores hidden"></div>
+    </div>
+    <div class="modal-pie">
+      <button class="btn ghost" data-cerrar-modal>Cancelar</button>
+      <button class="btn" id="btnProgramarMantenimiento">Programar y crear orden</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-fondo" id="modalDecision">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="decTitulo">Decidir proceso</h3>
+      <button class="cerrar" data-cerrar-modal>×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="decProcesoId">
+      <div id="decInfo" class="meta" style="line-height:1.6"></div>
+      <label class="campo" for="decComentario">Comentario de la decisión</label>
+      <textarea id="decComentario" maxlength="400" placeholder="Motivo, condición o instrucción para el equipo"></textarea>
+      <div id="decErrores" class="errores hidden"></div>
+    </div>
+    <div class="modal-pie">
+      <button class="btn ghost" data-cerrar-modal>Cancelar</button>
+      <button class="btn peligro" id="btnRechazar">Rechazar</button>
+      <button class="btn exito" id="btnAprobar">Aprobar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<?!= include('jscore') ?>
+<?!= include('js1') ?>
+<?!= include('js2') ?>
+<?!= include('js3') ?>
+</body>
+</html>

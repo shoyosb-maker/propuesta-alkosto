@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HMI FUNDASERINCO · ALKOSTO 2027</title>
+  <style>
+    :root{
+      --bg:#070d18; --panel:#0e1729; --line:#1c2740; --txt:#e6edf7;
+      --muted:#8b9ab3; --cyan:#22d3ee; --ok:#34d399; --warn:#fbbf24;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+      background:radial-gradient(circle at 50% 0%,#0f1f38 0%,var(--bg) 60%);
+      color:var(--txt);font-family:"Segoe UI",system-ui,sans-serif;
+    }
+    .card{
+      width:100%;max-width:560px;background:var(--panel);border:1px solid var(--line);
+      border-radius:16px;padding:32px;box-shadow:0 24px 60px rgba(0,0,0,.45);
+    }
+    .mark{
+      width:48px;height:48px;border-radius:12px;display:grid;place-items:center;
+      background:linear-gradient(135deg,var(--cyan),#2563eb);color:#04121f;
+      font-weight:800;font-size:22px;margin-bottom:18px;
+    }
+    h1{margin:0 0 6px;font-size:20px;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:12.5px;letter-spacing:1.6px;text-transform:uppercase;margin-bottom:22px}
+    .estado{
+      display:flex;align-items:center;gap:10px;font-size:13.5px;
+      padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#0b1424;
+    }
+    .punto{width:9px;height:9px;border-radius:50%;background:var(--warn);flex:none;animation:pulso 1.2s infinite}
+    .punto.ok{background:var(--ok);animation:none}
+    .punto.error{background:#f87171;animation:none}
+    @keyframes pulso{0%,100%{opacity:1}50%{opacity:.25}}
+    .acciones{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+    .btn{
+      font:inherit;font-size:13.5px;padding:10px 18px;border-radius:9px;cursor:pointer;
+      border:1px solid var(--line);background:#132038;color:var(--txt);text-decoration:none;
+    }
+    .btn.principal{background:linear-gradient(135deg,var(--cyan),#3b82f6);border:0;color:#04121f;font-weight:700}
+    .btn:hover{filter:brightness(1.12)}
+    .btn[aria-disabled="true"]{opacity:.45;pointer-events:none;filter:none}
+    pre{
+      margin:16px 0 0;padding:14px;border-radius:10px;background:#050b15;border:1px solid var(--line);
+      color:#a5f3fc;font-size:12.5px;overflow:auto;
+    }
+    .nota{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.6}
+    code{color:var(--cyan)}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark">H</div>
+    <h1>HMI FUNDASERINCO</h1>
+    <div class="sub">ALKOSTO 2027 · consola unificada</div>
+
+    <div class="estado">
+      <span class="punto" id="punto"></span>
+      <span id="texto">Comprobando el servidor local…</span>
+    </div>
+
+    <div class="acciones">
+      <a class="btn principal" id="btnAbrir" href="http://localhost:5173/" target="_blank" rel="noopener">Abrir HMI</a>
+      <button class="btn" id="btnReintentar" type="button">Comprobar de nuevo</button>
+    </div>
+
+    <div id="ayuda" hidden>
+      <pre>cd "C:\Users\User1\Desktop\propuesta Alkosto"
+npm run preview</pre>
+      <p class="nota">
+        La interfaz se sirve desde <code>src/index.html</code> con el backend real
+        de Apps Script emulado. Detén el proceso con <code>Ctrl+C</code>.
+      </p>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var URL_HMI = 'http://localhost:5173/';
+      var punto = document.getElementById('punto');
+      var texto = document.getElementById('texto');
+      var ayuda = document.getElementById('ayuda');
+      var btnAbrir = document.getElementById('btnAbrir');
+      var btnReintentar = document.getElementById('btnReintentar');
+
+      function marcar(estado, mensaje) {
+        punto.className = 'punto ' + estado;
+        texto.textContent = mensaje;
+      }
+
+      function comprobar(autoAbrir) {
+        marcar('', 'Comprobando el servidor local…');
+        btnAbrir.setAttribute('aria-disabled', 'true');
+
+        var control = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var temporizador = setTimeout(function () {
+          if (control) control.abort();
+        }, 2500);
+
+        fetch(URL_HMI + 'favicon.ico', control ? { signal: control.signal, cache: 'no-store' } : { cache: 'no-store' })
+          .then(function (respuesta) {
+            clearTimeout(temporizador);
+            if (!respuesta.ok && respuesta.status !== 204) {
+              throw new Error('HTTP ' + respuesta.status);
+            }
+            marcar('ok', 'Servidor activo en localhost:5173');
+            ayuda.hidden = true;
+            btnAbrir.removeAttribute('aria-disabled');
+            if (autoAbrir) window.location.replace(URL_HMI);
+          })
+          .catch(function () {
+            clearTimeout(temporizador);
+            marcar('error', 'El servidor no está iniciado');
+            ayuda.hidden = false;
+            btnAbrir.setAttribute('aria-disabled', 'true');
+          });
+      }
+
+      btnReintentar.addEventListener('click', function () { comprobar(true); });
+      comprobar(true);
+    })();
+  </script>
+</body>
+</html>

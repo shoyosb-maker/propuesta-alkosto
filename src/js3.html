@@ -1,0 +1,376 @@
+<script>
+'use strict';
+
+function etiquetaCriticidad_(valor) {
+  var mapa = { critica: 'crítica', alta: 'alta', media: 'media', baja: 'baja' };
+  return mapa[valor] || valor;
+}
+
+/* ================= ACTIVOS ================= */
+async function renderActivos() {
+  prepararFiltrosActivos_();
+  var d = await api('apiListarActivos', {
+    sedeId: HMI.state.sedeId,
+    tipo: $('#activosTipo').value,
+    estado: $('#activosEstado').value
+  });
+  var r = d.resumen;
+
+  $('#activosResumen').innerHTML = [
+    sumItem_('Activos', r.total, 'cyan'),
+    sumItem_('Operativos', r.operativos, 'verde'),
+    sumItem_('En alerta', r.alertas, 'ambar'),
+    sumItem_('Críticos', r.criticos, 'rojo'),
+    sumItem_('Disponibilidad', r.disponibilidadPromedio + '%', '')
+  ].join('');
+
+  $('#activosGrid').innerHTML = d.items.length ? d.items.map(function (a) {
+    var claseBarra = a.disponibilidad >= 90 ? 'ok' : (a.disponibilidad >= 75 ? 'warn' : 'bad');
+    return '<div class="card">' +
+      '<div class="card-head"><h2>' + esc(a.nombre) + '</h2>' + chip(a.estado) + '</div>' +
+      '<div class="meta">' + esc(a.sede) + ' · ' + esc(a.tipoNombre) + ' · criticidad ' + esc(etiquetaCriticidad_(a.criticidad)) + '</div>' +
+      '<div style="display:flex;align-items:baseline;gap:8px;margin-top:10px">' +
+      '<div style="font-size:22px;font-weight:800">' + fmtDec(a.disponibilidad) + '%</div>' +
+      '<span class="meta">disponibilidad</span></div>' +
+      '<div class="barra ' + claseBarra + '"><i style="width:' + Math.min(100, a.disponibilidad) + '%"></i></div>' +
+      '<div class="meta" style="margin-top:10px;line-height:1.6">' +
+      'Último mantenimiento: ' + fmtFecha(a.ultimoMantenimiento) + '<br>' +
+      'Próximo: ' + fmtFecha(a.proximoMantenimiento) +
+      ' <span class="' + (a.vencido ? 'texto-critico' : 'texto-muted') + '">(' + esc(diasTexto(a.diasProximoMantenimiento)) + ')</span></div>' +
+      '<div style="margin-top:12px"><button class="btn ghost mini" data-mantener="' + esc(a.id) + '" ' +
+      'data-nombre="' + esc(a.nombre) + '">Programar mantenimiento</button></div></div>';
+  }).join('') : vacioHTML('🏢', 'No hay activos con este filtro.');
+
+  $('#activosProximos').innerHTML = r.proximos.length ? r.proximos.map(function (p) {
+    return '<div class="list-item"><div class="txt"><b>' + esc(p.nombre) + '</b><small>' + esc(p.sede) + '</small></div>' +
+      '<div class="der">' + chip(p.dias < 0 ? 'vencido' : 'por_vencer', diasTexto(p.dias)) + '</div></div>';
+  }).join('') : vacioHTML('✅', 'Sin mantenimientos programados en los próximos 15 días.');
+
+  $$('#activosGrid [data-mantener]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      $('#mantActivoId').value = boton.getAttribute('data-mantener');
+      $('#mantActivoNombre').value = boton.getAttribute('data-nombre');
+      $('#mantFecha').value = sumarDiasCliente_(HMI.state.hoy, 7);
+      $('#mantNotas').value = '';
+      $('#mantErrores').classList.add('hidden');
+      abrirModal('modalMantenimiento');
+    });
+  });
+}
+
+function prepararFiltrosActivos_() {  if (HMI._activosBind) return;
+  HMI._activosBind = true;
+  $('#activosTipo').innerHTML = '<option value="">Todos los tipos</option>' +
+    HMI.state.catalogos.tiposActivo.map(function (t) {
+      return '<option value="' + esc(t.id) + '">' + esc(t.nombre) + '</option>';
+    }).join('');
+  $('#activosTipo').addEventListener('change', function () {
+    renderActivos().catch(function (e) { toast(e.message, 'error'); });
+  });
+  $('#activosEstado').addEventListener('change', function () {
+    renderActivos().catch(function (e) { toast(e.message, 'error'); });
+  });
+  $('#btnProgramarMantenimiento').addEventListener('click', async function () {
+    var boton = this;
+    var errores = $('#mantErrores');
+    errores.classList.add('hidden');
+    boton.disabled = true;
+    try {
+      var r = await api('apiProgramarMantenimiento', {
+        activoId: $('#mantActivoId').value,
+        fecha: $('#mantFecha').value,
+        notas: $('#mantNotas').value,
+        usuarioId: HMI.state.usuarioId
+      });
+      cerrarModales();
+      toast('Mantenimiento programado · orden ' + r.procesoId, 'exito');
+      await renderActivos();
+      actualizarContadoresDelPanel_();
+    } catch (error) {
+      errores.textContent = error.message;
+      errores.classList.remove('hidden');
+    } finally {
+      boton.disabled = false;
+    }
+  });
+}
+
+/* ================= SEGURIDAD ================= */
+async function renderSeguridad() {
+  var resultados = await Promise.all([
+    api('apiListarActivos', { sedeId: HMI.state.sedeId, tipo: 'seguridad' }),
+    api('apiListarAlarmas', { sedeId: HMI.state.sedeId, categoria: 'seguridad' })
+  ]);
+  var activos = resultados[0];
+  var alarmas = resultados[1];
+
+  var operativos = activos.items.filter(function (a) { return a.estado === 'operativo'; }).length;
+  var criticos = activos.items.filter(function (a) { return a.estado === 'critico' || a.estado === 'alerta'; }).length;
+  var activas = alarmas.items.filter(function (a) { return a.estado !== 'resuelta'; });
+
+  $('#seguridadKpis').innerHTML = [
+    kpiCard({ label: 'Equipos de seguridad', valor: fmtNum(activos.items.length), pie: 'CCTV y control de acceso', clase: 'morado' }),
+    kpiCard({ label: 'Operativos', valor: fmtNum(operativos), pie: 'Sin novedad', clase: 'verde', barra: activos.items.length ? (operativos / activos.items.length) * 100 : 0, barraClase: 'ok' }),
+    kpiCard({ label: 'En alerta o críticos', valor: fmtNum(criticos), pie: 'Requieren revisión', clase: 'ambar' }),
+    kpiCard({ label: 'Alarmas activas', valor: fmtNum(activas.length), pie: alarmas.resumen.total + ' históricas', clase: 'rojo' })
+  ].join('');
+
+  $('#segAlarmasCount').textContent = activas.length;
+  $('#segAlarmas').innerHTML = activas.length ? activas.map(function (a) {
+    return '<div class="list-item">' +
+      '<div class="ico-alerta ' + esc(a.severidad) + '">' + esc(iconoAlarma(a.severidad)) + '</div>' +
+      '<div class="txt"><b>' + esc(a.mensaje) + '</b><small>' + esc(a.sede) + ' · ' + fmtFechaHora(a.creadoEn) + '</small></div>' +
+      '<div class="der">' + chip(a.estado) +
+      ' <button class="btn ghost mini" data-seg-resolver="' + esc(a.id) + '">Resolver</button></div></div>';
+  }).join('') : vacioHTML('✅', 'Sin alarmas de seguridad activas.');
+
+  $('#segActivos').innerHTML = activos.items.length ? activos.items.map(function (a) {
+    return '<div class="list-item"><div class="txt"><b>' + esc(a.nombre) + '</b><small>' + esc(a.sede) +
+      ' · disponibilidad ' + fmtDec(a.disponibilidad) + '%</small></div>' +
+      '<div class="der">' + chip(a.estado) + '</div></div>';
+  }).join('') : vacioHTML('🛡️', 'No hay equipos de seguridad registrados.');
+
+  $$('#segAlarmas [data-seg-resolver]').forEach(function (boton) {
+    boton.addEventListener('click', async function () {
+      try {
+        await api('apiResolverAlarma', { id: boton.getAttribute('data-seg-resolver'), usuarioId: HMI.state.usuarioId });
+        toast('Alarma resuelta');
+        renderSeguridad();
+      } catch (error) { toast(error.message, 'error'); }
+    });
+  });
+}
+
+/* ================= ASISTENTE ================= */
+function renderAsistente() {
+  if (!HMI.state.chatIniciado) {
+    HMI.state.chatIniciado = true;
+    agregarMensaje_('ai', 'Hola 👋 Soy el asistente del HMI. Puedo responder con los datos reales de documentos, energía, alarmas, procesos, activos y proveedores. Prueba una sugerencia.');
+    pintarSugerencias_(['¿Qué contratos vencen este mes?', '¿Cómo va el consumo energético?', 'Resumen de alarmas activas', '¿Qué está represado?', '¿Qué gestor documental usamos?']);
+    $('#chatFuentes').innerHTML = '<div class="meta">Aún no has hecho preguntas.</div>';
+    $('#chatInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); enviarPregunta_(); }
+    });
+    $('#btnEnviarChat').addEventListener('click', enviarPregunta_);
+  }
+  $('#chatModo').textContent = 'Sede: ' + nombreSedeActual();
+}
+
+function agregarMensaje_(tipo, contenido, fuentes) {
+  var log = $('#chatLog');
+  var div = document.createElement('div');
+  div.className = 'msg ' + tipo;
+  div.textContent = contenido;
+  if (fuentes && fuentes.length) {
+    var caja = document.createElement('div');
+    caja.className = 'fuentes';
+    fuentes.forEach(function (f) {
+      var etiqueta = document.createElement('span');
+      etiqueta.textContent = f;
+      caja.appendChild(etiqueta);
+    });
+    div.appendChild(caja);
+  }
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+
+function pintarSugerencias_(sugerencias) {
+  $('#chatSugs').innerHTML = sugerencias.map(function (s) {
+    return '<span class="sug">' + esc(s) + '</span>';
+  }).join('');
+  $$('#chatSugs .sug').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      $('#chatInput').value = chip.textContent;
+      enviarPregunta_();
+    });
+  });
+}
+
+async function enviarPregunta_() {
+  var entrada = $('#chatInput');
+  var pregunta = txt(entrada.value);
+  if (!pregunta) return;
+  entrada.value = '';
+  agregarMensaje_('user', pregunta);
+
+  var escribiendo = document.createElement('div');
+  escribiendo.className = 'msg ai';
+  escribiendo.innerHTML = '<span class="escribiendo"><i></i><i></i><i></i></span>';
+  $('#chatLog').appendChild(escribiendo);
+  $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
+  $('#btnEnviarChat').disabled = true;
+
+  try {
+    var r = await api('apiPreguntarAsistente', {
+      texto: pregunta,
+      sedeId: HMI.state.sedeId,
+      usuarioId: HMI.state.usuarioId
+    });
+    escribiendo.remove();
+    agregarMensaje_('ai', r.respuesta, r.fuentes);
+    if (r.sugerencias && r.sugerencias.length) pintarSugerencias_(r.sugerencias);
+    $('#chatFuentes').innerHTML = r.fuentes.map(function (f) {
+      return '<div class="list-item"><div class="txt">' + esc(f) + '</div><div class="der">' + chip('operativo', 'Disponible') + '</div></div>';
+    }).join('');
+    $('#chatModo').textContent = r.tipo === 'llm' ? 'Respuesta generada con modelo de lenguaje' : 'Motor determinista · datos en vivo';
+  } catch (error) {
+    escribiendo.remove();
+    agregarMensaje_('ai', 'No pude responder: ' + error.message);
+  } finally {
+    $('#btnEnviarChat').disabled = false;
+    entrada.focus();
+  }
+}
+
+/* ================= GESTOR DOCUMENTAL ================= */
+async function renderGestor() {
+  var d = await api('apiObtenerGestor');
+  var gestor = d.gestor;
+  HMI.state.config = gestor;
+  actualizarChipGestor(gestor);
+
+  $('#gestorNombre').value = gestor.gestorNombre;
+  $('#gestorEstrategias').innerHTML = d.estrategias.map(function (e) {
+    return '<label><input type="radio" name="estrategia" value="' + esc(e.id) + '"' +
+      (e.id === gestor.gestorEstrategia ? ' checked' : '') + '> ' + esc(e.nombre) + '</label>';
+  }).join('');
+  $('#gestorModulos').innerHTML = d.modulos.map(function (m) {
+    return '<label><input type="checkbox" value="' + esc(m.id) + '"' +
+      (gestor.gestorModulos.indexOf(m.id) !== -1 ? ' checked' : '') + '> ' + esc(m.nombre) + '</label>';
+  }).join('');
+
+  var registros = d.registros;
+  $('#gestorCarpetaLink').innerHTML = d.carpetaActual
+    ? '<a href="' + esc(d.carpetaActual.url) + '" target="_blank" rel="noopener">Abrir en Drive ↗</a>'
+    : 'Sin carpeta personalizada';
+
+  $('#gestorEstado').innerHTML = [
+    '<div class="list-item"><div class="txt"><b>' + esc(gestor.gestorNombre) + '</b><small>' +
+      (gestor.gestorCustom ? 'Gestor propio configurado en el HMI' : 'Gestor base del HMI') + '</small></div>' +
+      '<div class="der">' + chip(gestor.gestorCustom ? 'aprobado' : 'archivado', gestor.gestorCustom ? 'PROPIO' : 'BASE') + '</div></div>',
+    '<div class="list-item"><div class="txt">Estrategia</div><div class="der"><b>' + esc(nombreEstrategia_(d.estrategias, gestor.gestorEstrategia)) + '</b></div></div>',
+    '<div class="list-item"><div class="txt">Módulos activos</div><div class="der"><b>' + gestor.gestorModulos.length + ' de ' + d.modulos.length + '</b></div></div>',
+    '<div class="list-item"><div class="txt">Documentos registrados</div><div class="der"><b>' + fmtNum(registros.documentos) + '</b></div></div>',
+    '<div class="list-item"><div class="txt">Procesos y alarmas</div><div class="der"><b>' + fmtNum(registros.procesos) + ' · ' + fmtNum(registros.alarmas) + '</b></div></div>'
+  ].join('');
+
+  var lineas = ['<div>' + esc(d.raiz ? d.raiz.nombre : 'Gestor documental') + '/</div>'];
+  if (d.carpetaActual) {
+    lineas.push('<div>&nbsp;&nbsp;└─ <b>' + esc(d.carpetaActual.nombre) + '</b>/</div>');
+    d.carpetas.forEach(function (c, i) {
+      var ultimo = i === d.carpetas.length - 1;
+      lineas.push('<div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;' + (ultimo ? '└─' : '├─') + ' ' + esc(c.nombre) + '/</div>');
+    });
+  } else {
+    lineas.push('<div class="rama">&nbsp;&nbsp;└─ (aún no has construido un gestor propio)</div>');
+  }
+  $('#gestorArbol').innerHTML = lineas.join('');
+  $('#gestorErrores').classList.add('hidden');
+
+  if (!HMI._gestorBind) {
+    HMI._gestorBind = true;
+    $('#btnConstruirGestor').addEventListener('click', construirGestor_);
+    $('#btnRestaurarGestor').addEventListener('click', restaurarGestor_);
+  }
+}
+
+function nombreEstrategia_(lista, id) {
+  var e = (lista || []).filter(function (x) { return x.id === id; })[0];
+  return e ? e.nombre : id;
+}
+
+async function construirGestor_() {
+  var boton = $('#btnConstruirGestor');
+  var errores = $('#gestorErrores');
+  errores.classList.add('hidden');
+
+  var modulos = $$('#gestorModulos input:checked').map(function (i) { return i.value; });
+  var estrategia = ($('input[name="estrategia"]:checked') || {}).value || 'opensource';
+  if (!modulos.length) {
+    errores.textContent = 'Selecciona al menos un módulo';
+    errores.classList.remove('hidden');
+    return;
+  }
+
+  boton.disabled = true;
+  boton.textContent = 'Construyendo…';
+  try {
+    var r = await api('apiConstruirGestor', {
+      nombre: $('#gestorNombre').value,
+      estrategia: estrategia,
+      modulos: modulos,
+      usuarioId: HMI.state.usuarioId
+    });
+    HMI.state.config = r.gestor;
+    actualizarChipGestor(r.gestor);
+    $('#gestorResultado').innerHTML = '<div class="resultado-gestor">' +
+      '<h3>✅ ' + esc(r.gestor.gestorNombre) + ' está en producción</h3>' +
+      '<div class="dato"><span>Estrategia</span><b>' +
+      esc(nombreEstrategia_(HMI.state.catalogos.estrategias, r.gestor.gestorEstrategia)) + '</b></div>' +
+      '<div class="dato"><span>Módulos activos</span><b>' + r.gestor.gestorModulos.length + '</b></div>' +
+      '<div class="dato"><span>Carpetas creadas</span><b>' + r.creadas.length + '</b></div>' +
+      '<div class="dato"><span>Ubicación</span><b><a href="' + esc(r.carpeta.url) + '" target="_blank" rel="noopener">' +
+      esc(r.carpeta.nombre) + ' ↗</a></b></div>' +
+      '<div class="dato"><span>Reemplaza a</span><b>' + esc(r.reemplazaA) + '</b></div></div>';
+    toast('Gestor documental actualizado: ' + r.gestor.gestorNombre, 'exito');
+    await renderGestor();
+  } catch (error) {
+    errores.textContent = error.message;
+    errores.classList.remove('hidden');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = '🔨 Construir y guardar';
+  }
+}
+
+async function restaurarGestor_() {
+  if (!window.confirm('¿Restaurar el gestor base "Smart Documents"? La carpeta creada en Drive se conserva.')) return;
+  try {
+    var r = await api('apiRestaurarGestor', { usuarioId: HMI.state.usuarioId });
+    HMI.state.config = r.gestor;
+    actualizarChipGestor(r.gestor);
+    $('#gestorResultado').innerHTML = '';
+    toast('Gestor base restaurado', 'info');
+    await renderGestor();
+  } catch (error) { toast(error.message, 'error'); }
+}
+
+/* ================= BITÁCORA ================= */
+async function renderBitacora() {
+  if (!HMI._bitBind) {
+    HMI._bitBind = true;
+    $('#bitEntidad').addEventListener('change', function () {
+      renderBitacora().catch(function (e) { toast(e.message, 'error'); });
+    });
+    $('#bitLimite').addEventListener('change', function () {
+      renderBitacora().catch(function (e) { toast(e.message, 'error'); });
+    });
+  }
+  var d = await api('apiListarBitacora', {
+    entidad: $('#bitEntidad').value,
+    limite: num($('#bitLimite').value, 120)
+  });
+
+  $('#bitacoraTabla').innerHTML = d.items.map(function (e) {
+    return '<tr><td>' + fmtFechaHora(e.timestamp) + '</td>' +
+      '<td>' + esc(e.usuario) + '</td>' +
+      '<td><b>' + esc(e.accion) + '</b></td>' +
+      '<td>' + esc(e.entidad) + '<span class="celda-sub">' + esc(e.entidadId) + '</span></td>' +
+      '<td>' + esc(e.detalle) + '</td></tr>';
+  }).join('');
+  $('#bitacoraVacio').classList.toggle('hidden', d.items.length > 0);
+}
+
+/* ================= registro de vistas ================= */
+VISTAS.panel = { titulo: 'Panel de control', render: renderPanel };
+VISTAS.documentos = { titulo: 'Documentos', render: renderDocumentos };
+VISTAS.procesos = { titulo: 'Procesos', render: renderProcesos };
+VISTAS.activos = { titulo: 'Activos e infraestructura', render: renderActivos };
+VISTAS.energia = { titulo: 'Energía', render: renderEnergia };
+VISTAS.seguridad = { titulo: 'Seguridad electrónica', render: renderSeguridad };
+VISTAS.asistente = { titulo: 'Asistente IA', render: renderAsistente };
+VISTAS.gestor = { titulo: 'Gestor documental', render: renderGestor };
+VISTAS.bitacora = { titulo: 'Bitácora', render: renderBitacora };
+</script>

@@ -1,0 +1,189 @@
+<script>
+'use strict';
+
+/* ================= PANEL ================= */
+async function renderPanel() {
+  var d = await api('apiDashboard', { sedeId: HMI.state.sedeId });
+  HMI.state.datos.panel = d;
+  actualizarContadores(d);
+  var k = d.kpis;
+
+  $('#panelSubtitulo').textContent = 'Sede: ' + nombreSedeActual() +
+    ' · consolidado de documentos, procesos, activos y energía.';
+  $('#panelGenerado').textContent = 'Actualizado ' + fmtHora(d.generadoEn);
+  $('#panelSync').textContent = d.ultimaSincronizacion ? 'Sync ' + fmtHora(d.ultimaSincronizacion) : 'Sin sincronizar';
+
+  $('#panelKpis').innerHTML = [
+    kpiCard({
+      label: '⚡ Consumo 24 h', valor: fmtNum(k.energia24h), unidad: 'kWh',
+      pie: deltaHTML(k.variacion24h) + '<span class="texto-muted">vs 24 h previas</span>',
+      barra: Math.min(100, (k.energia24h / (k.energia24hPrevia || 1)) * 50), barraClase: 'warn'
+    }),
+    kpiCard({
+      label: '📄 Expediente completo', valor: fmtNum(k.expedienteCompleto), unidad: '%',
+      pie: d.expedientes.completos + ' de ' + d.expedientes.total + ' proveedores',
+      clase: 'verde', barra: k.expedienteCompleto, barraClase: 'ok'
+    }),
+    kpiCard({
+      label: '⚙️ Procesos abiertos', valor: fmtNum(k.procesosPendientes),
+      pie: k.procesosRepresados + ' represados', clase: 'ambar',
+      barra: Math.min(100, k.procesosPendientes * 8), barraClase: 'warn'
+    }),
+    kpiCard({
+      label: '🏢 Disponibilidad', valor: fmtNum(k.disponibilidad), unidad: '%',
+      pie: 'Equipos críticos', clase: 'morado', barra: k.disponibilidad, barraClase: 'ok'
+    }),
+    kpiCard({
+      label: '🚨 Alarmas activas', valor: fmtNum(k.alarmasActivas),
+      pie: k.alarmasCriticas + ' críticas', clase: 'rojo',
+      barra: Math.min(100, k.alarmasActivas * 12), barraClase: 'bad'
+    })
+  ].join('');
+
+  $('#panelEnergiaVar').innerHTML = 'Variación ' + deltaHTML(k.variacion24h);
+  graficoLineas($('#panelChart'), {
+    etiquetas: d.series.energia.etiquetas,
+    series: [
+      { nombre: 'Últimas 24 h', valores: d.series.energia.hoy, color: '#00d4ff', area: true },
+      { nombre: '24 h previas', valores: d.series.energia.ayer, color: '#a78bfa' }
+    ],
+    alto: 230
+  });
+
+  $('#panelAlarmasCount').textContent = d.alarmas.length;
+  $('#panelAlarmas').innerHTML = d.alarmas.length ? d.alarmas.map(function (a) {
+    return '<div class="list-item">' +
+      '<div class="ico-alerta ' + esc(a.severidad) + '">' + esc(iconoAlarma(a.severidad)) + '</div>' +
+      '<div class="txt"><b>' + esc(a.mensaje) + '</b><small>' + esc(a.sede) +
+      (a.activo ? ' · ' + esc(a.activo) : '') + ' · ' + fmtHora(a.creadoEn) + '</small></div>' +
+      '<div class="der">' + chip(a.estado) + '</div></div>';
+  }).join('') : vacioHTML('✅', 'Sin alarmas activas. Todo el sistema está en verde.');
+
+  $('#panelGestorFuente').textContent = '· ' + HMI.state.config.gestorNombre;
+  $('#panelSemaforo').innerHTML = semaforoHTML_(d.semaforo);
+
+  var p = d.procesos;
+  $('#panelProcesosHint').textContent = p.vencidosSla ? p.vencidosSla + ' con SLA vencido' : 'SLA al día';
+  $('#panelProcesos').innerHTML = [
+    filaResumen_('Pendientes', p.pendiente, 'pendiente'),
+    filaResumen_('En curso', p.en_curso, 'en_curso'),
+    filaResumen_('Represados', p.represado, 'represado'),
+    filaResumen_('SLA vencido', p.vencidosSla, 'critico'),
+    filaResumen_('Aprobados históricos', p.aprobado, 'aprobado')
+  ].join('');
+
+  $('#panelVencimientos').innerHTML = d.proximosVencimientos.length
+    ? d.proximosVencimientos.map(function (v) {
+      return '<div class="list-item">' +
+        '<div class="txt"><b>' + esc(v.nombre) + '</b><small>' + esc(v.proveedor) + ' · ' + esc(v.sede) + '</small></div>' +
+        '<div class="der">' + chip(v.estado, diasTexto(v.diasRestantes)) + '</div></div>';
+    }).join('')
+    : vacioHTML('📄', 'No hay documentos por vencer.');
+
+  var t = d.estadoTecnico;
+  $('#panelEstado').innerHTML = [
+    filaTecnica_('Red y comunicaciones', t.red),
+    filaTecnica_('Seguridad electrónica', t.seguridad),
+    filaTecnica_('Infraestructura eléctrica', t.electrica)
+  ].join('');
+}
+
+function semaforoHTML_(s) {
+  return '<div class="semaforo">' +
+    '<div class="sem-row"><span><span class="punto g"></span>Contratos vigentes</span><b>' + fmtNum(s.vigentes) + '</b></div>' +
+    '<div class="sem-row"><span><span class="punto a"></span>Por vencer</span><b>' + fmtNum(s.porVencer) + '</b></div>' +
+    '<div class="sem-row"><span><span class="punto r"></span>Vencidos</span><b>' + fmtNum(s.vencidos) + '</b></div>' +
+    '<div class="sem-row" style="border-top:1px solid var(--border);padding-top:9px;margin-top:2px">' +
+    '<span class="texto-muted">Pólizas y SST por vencer</span><b>' + fmtNum(s.polizas.porVencer) + '</b></div>' +
+    '<div class="sem-row"><span class="texto-muted">Pólizas y SST vencidas</span><b>' + fmtNum(s.polizas.vencidos) + '</b></div>' +
+    '</div>';
+}
+
+function filaResumen_(etiqueta, valor, estadoChip) {
+  return '<div class="list-item" style="align-items:center">' +
+    '<div class="txt" style="font-size:12.5px;color:#c3cfe6">' + esc(etiqueta) + '</div>' +
+    '<div class="der"><b style="margin-right:8px">' + fmtNum(valor) + '</b>' + chip(estadoChip) + '</div></div>';
+}
+
+function filaTecnica_(etiqueta, estado) {
+  var clase = estado === 'operativo' ? 'texto-ok' : (estado === 'critico' ? 'texto-critico' : 'texto-alerta');
+  var palabra = estado === 'operativo' ? 'Operativo' : (estado === 'critico' ? 'Crítico' : 'Alerta');
+  return '<div class="fila"><span>' + esc(etiqueta) + '</span><span class="v ' + clase + '">● ' + palabra + '</span></div>';
+}
+
+/* ================= ENERGÍA ================= */
+async function renderEnergia() {
+  var horas = HMI.state.energiaHoras || 24;
+  var resultados = await Promise.all([
+    api('apiSerieEnergia', { sedeId: HMI.state.sedeId, horas: horas }),
+    api('apiListarAlarmas', { sedeId: HMI.state.sedeId, categoria: 'energia' })
+  ]);
+  var serie = resultados[0];
+  var alarmas = resultados[1];
+
+  $$('#view-energia [data-horas]').forEach(function (b) {
+    b.classList.toggle('exito', num(b.getAttribute('data-horas')) === horas);
+  });
+
+  var e = serie.estadisticas;
+  var factorIntervalo = (serie.granularidad === 'hora' ? 2 : 48) * num(serie.sedesConsideradas, 1);
+  var baseIntervalo = num(serie.lineaBase) * factorIntervalo;
+
+  $('#energiaKpis').innerHTML = [
+    kpiCard({ label: 'Consumo del periodo', valor: fmtNum(e.suma), unidad: 'kWh', pie: 'Sede: ' + nombreSedeActual(), barra: 62, barraClase: 'ok' }),
+    kpiCard({ label: 'Promedio por ' + (serie.granularidad === 'hora' ? 'hora' : 'día'), valor: fmtNum(e.promedio), unidad: 'kWh', pie: 'Máximo ' + fmtNum(e.maximo) + ' kWh', clase: 'verde' }),
+    kpiCard({ label: 'Línea base', valor: fmtNum(baseIntervalo), unidad: 'kWh', pie: 'Umbral +' + Math.round((num(serie.umbralFactor) - 1) * 100) + '%', clase: 'ambar' }),
+    kpiCard({ label: 'Alertas de energía', valor: fmtNum(alarmas.items.filter(function (a) { return a.estado !== 'resuelta'; }).length), pie: alarmas.resumen.total + ' históricas', clase: 'rojo' })
+  ].join('');
+
+  var etiquetas = serie.puntos.map(function (p) {
+    if (serie.granularidad === 'hora') return p.clave.slice(11, 16);
+    var partes = p.clave.split('-');
+    return partes[2] + '/' + partes[1];
+  });
+  var valores = serie.puntos.map(function (p) { return p.valor; });
+  var meta = valores.map(function () { return redondear_(baseIntervalo); });
+
+  $('#energiaNota').textContent = 'Línea base ' + fmtNum(baseIntervalo) + ' kWh · ' +
+    (serie.granularidad === 'hora' ? 'agregado horario' : 'agregado diario');
+  graficoLineas($('#energiaChart'), {
+    etiquetas: etiquetas,
+    series: [
+      { nombre: 'Consumo', valores: valores, color: '#00d4ff', area: true },
+      { nombre: 'Línea base', valores: meta, color: '#8892a8' }
+    ],
+    alto: 260
+  });
+
+  var activas = alarmas.items.filter(function (a) { return a.estado !== 'resuelta'; });
+  $('#energiaAlarmas').innerHTML = activas.length ? activas.map(function (a) {
+    return '<div class="list-item">' +
+      '<div class="ico-alerta ' + esc(a.severidad) + '">' + esc(iconoAlarma(a.severidad)) + '</div>' +
+      '<div class="txt"><b>' + esc(a.mensaje) + '</b><small>' + esc(a.sede) + ' · ' + fmtFechaHora(a.creadoEn) + '</small></div>' +
+      '<div class="der">' + chip(a.estado) +
+      ' <button class="btn ghost mini" data-resolver-alarma="' + esc(a.id) + '">Resolver</button></div></div>';
+  }).join('') : vacioHTML('✅', 'Sin alertas de energía activas.');
+
+  $$('#energiaAlarmas [data-resolver-alarma]').forEach(function (boton) {
+    boton.addEventListener('click', async function () {
+      try {
+        await api('apiResolverAlarma', { id: boton.getAttribute('data-resolver-alarma'), usuarioId: HMI.state.usuarioId });
+        toast('Alarma resuelta');
+        renderEnergia();
+      } catch (error) { toast(error.message, 'error'); }
+    });
+  });
+
+  if (!HMI._energiaBind) {
+    HMI._energiaBind = true;
+    $$('#view-energia [data-horas]').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        HMI.state.energiaHoras = num(boton.getAttribute('data-horas'), 24);
+        renderEnergia().catch(function (error) { toast(error.message, 'error'); });
+      });
+    });
+  }
+}
+
+function redondear_(v) { return Math.round(num(v) * 10) / 10; }
+</script>

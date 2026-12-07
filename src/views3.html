@@ -1,0 +1,126 @@
+<!-- ============ ASISTENTE ============ -->
+<section class="view" id="view-asistente">
+  <div class="view-head">
+    <div>
+      <h1>Asistente IA</h1>
+      <p>Responde con datos reales del HMI: documentos, energía, alarmas, procesos, activos y proveedores.</p>
+    </div>
+    <div class="view-actions">
+      <span class="meta" id="chatModo"></span>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="chat">
+      <div class="chat-log" id="chatLog"></div>
+      <div class="chat-form">
+        <input type="text" id="chatInput" maxlength="300" placeholder="Escribe tu pregunta…">
+        <button class="btn" id="btnEnviarChat">Enviar</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head"><h2>Sugerencias</h2></div>
+        <div class="sugs" id="chatSugs"></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="card-head"><h2>Fuentes consultadas</h2></div>
+        <div class="list" id="chatFuentes"></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="card-head"><h2>Cómo funciona</h2></div>
+        <div class="meta" style="line-height:1.7">
+          Motor determinista sobre la base operativa. Si configuras <b>llm_endpoint</b> y el secreto
+          <b>LLM_API_KEY</b> en Apps Script, el asistente enriquece la respuesta con un modelo de lenguaje.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GESTOR DOCUMENTAL ============ -->
+<section class="view" id="view-gestor">
+  <div class="view-head">
+    <div>
+      <h1>Gestor documental</h1>
+      <p>Configura tu propio gestor: nombre, estrategia y módulos. Al construirlo se crea la estructura real en Drive y el HMI empieza a usarlo.</p>
+    </div>
+  </div>
+
+  <div class="builder">
+    <div class="panel">
+      <label class="campo" for="gestorNombre">Nombre del producto</label>
+      <input type="text" id="gestorNombre" maxlength="60" placeholder="Ej: SmartDocs FUNDASERINCO">
+
+      <label class="campo">Estrategia técnica</label>
+      <div class="radio-linea" id="gestorEstrategias"></div>
+
+      <label class="campo">Módulos a incluir</label>
+      <div class="check-grid" id="gestorModulos"></div>
+
+      <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
+        <button class="btn" id="btnConstruirGestor">🔨 Construir y guardar</button>
+        <button class="btn ghost" id="btnRestaurarGestor">Restaurar base</button>
+      </div>
+      <div id="gestorErrores" class="errores hidden"></div>
+    </div>
+
+    <div class="panel">
+      <div class="card-head">
+        <h2>Estado actual</h2>
+        <span class="hint" id="gestorCarpetaLink"></span>
+      </div>
+      <div id="gestorEstado" class="list"></div>
+
+      <label class="campo" style="margin-top:16px">Estructura en Drive</label>
+      <div class="arbol" id="gestorArbol"></div>
+    </div>
+  </div>
+
+  <div id="gestorResultado"></div>
+</section>
+
+<!-- ============ BITÁCORA ============ -->
+<section class="view" id="view-bitacora">
+  <div class="view-head">
+    <div>
+      <h1>Bitácora</h1>
+      <p>Auditoría de todas las acciones: cargas, aprobaciones, alarmas y cambios de configuración.</p>
+    </div>
+    <div class="view-actions">
+      <select id="bitEntidad" class="selector">
+        <option value="">Todas las entidades</option>
+        <option value="documento">Documento</option>
+        <option value="proceso">Proceso</option>
+        <option value="alarma">Alarma</option>
+        <option value="activo">Activo</option>
+        <option value="config">Configuración</option>
+      </select>
+      <select id="bitLimite" class="selector">
+        <option value="60">60 registros</option>
+        <option value="120" selected>120 registros</option>
+        <option value="300">300 registros</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card table-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Usuario</th>
+          <th>Acción</th>
+          <th>Entidad</th>
+          <th>Detalle</th>
+        </tr>
+      </thead>
+      <tbody id="bitacoraTabla"></tbody>
+    </table>
+    <div class="vacio hidden" id="bitacoraVacio">
+      <span class="big">🗂️</span>
+      Todavía no hay registros de auditoría.
+    </div>
+  </div>
+</section>

@@ -1,0 +1,17 @@
+{
+  "name": "hmi-fundaserinco-alkosto",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HMI unificado FUNDASERINCO x ALKOSTO 2027 (Google Apps Script)",
+  "scripts": {
+    "preview": "node dev/preview.js",
+    "check": "node scripts/check.js",
+    "test": "node --test tests/hmi.test.js",
+    "verify": "npm run check && npm test",
+    "push": "clasp push",
+    "deploy": "clasp deploy -d \"HMI FUNDASERINCO\""
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.5.0"
+  }
+}
