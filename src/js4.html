@@ -1,0 +1,454 @@
+<script>
+'use strict';
+
+/* ================= CENTRO DE MONITOREO CCTV ================= */
+
+var CCTV = {
+  datos: null,
+  tab: 'resumen',
+  sitio: '',
+  globalVisto: null,
+  filtroCamaras: 'todas',
+  filtroAccesos: 'todos',
+  filtroAlertas: 'todas',
+  capa: 'colombia'
+};
+
+var CCTV_TEXTO = {
+  camara: { online: 'Online', degradada: 'Degradada', offline: 'Offline' },
+  evento: { nueva: 'Nueva', en_revision: 'En revisión', resuelta: 'Resuelta' },
+  resultado: { permitido: 'Permitido', denegado: 'Denegado' },
+  sentido: { ingreso: 'Ingreso', salida: 'Salida' },
+  accion: {
+    cctv_evento_revisado: 'Evento en revisión',
+    cctv_evento_resuelto: 'Evento resuelto'
+  }
+};
+
+async function renderSeguridad() {
+  var global = HMI.state.sedeId || '';
+  if (CCTV.globalVisto !== global) {
+    CCTV.globalVisto = global;
+    CCTV.sitio = global;
+  }
+
+  var resultados = await Promise.all([
+    api('apiCentroCCTV', { sedeId: CCTV.sitio }),
+    api('apiListarAlarmas', { sedeId: global, categoria: 'seguridad' })
+  ]);
+
+  CCTV.datos = resultados[0];
+  CCTV.datos.alarmasHMI = resultados[1];
+  CCTV.sitio = CCTV.datos.sedeId || '';
+
+  enlazarCCTV_();
+  pintarSitiosCCTV_();
+  pintarKpisCCTV_();
+  pintarResumenCCTV_();
+  pintarMuroCCTV_();
+  pintarCamarasCCTV_();
+  pintarMapaCCTV_();
+  pintarAccesosCCTV_();
+  pintarAlertasCCTV_();
+  pintarAlarmasHMI_();
+  aplicarTabCCTV_();
+}
+
+/* ------------------------------ shell ------------------------------ */
+
+function enlazarCCTV_() {
+  if (CCTV._enlazado) return;
+  CCTV._enlazado = true;
+
+  $('#cctvTabs').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-cctv-tab]');
+    if (!boton) return;
+    CCTV.tab = boton.getAttribute('data-cctv-tab');
+    aplicarTabCCTV_();
+  });
+
+  $('#cctvSitio').addEventListener('change', function () {
+    CCTV.sitio = this.value;
+    renderSeguridad().catch(function (error) { toast(error.message, 'error'); });
+  });
+
+  $('#cctvRefrescar').addEventListener('click', function () {
+    renderSeguridad().catch(function (error) { toast(error.message, 'error'); });
+  });
+
+  $('#cctvVerAlertas').addEventListener('click', function () {
+    CCTV.tab = 'alertas';
+    aplicarTabCCTV_();
+  });
+
+  $('#cctvFiltroCamaras').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-filtro]');
+    if (!boton) return;
+    CCTV.filtroCamaras = boton.getAttribute('data-filtro');
+    marcarFiltro_(boton);
+    pintarCamarasCCTV_();
+  });
+
+  $('#cctvFiltroAccesos').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-filtro]');
+    if (!boton) return;
+    CCTV.filtroAccesos = boton.getAttribute('data-filtro');
+    marcarFiltro_(boton);
+    pintarAccesosCCTV_();
+  });
+
+  $('#cctvFiltroAlertas').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-filtro]');
+    if (!boton) return;
+    CCTV.filtroAlertas = boton.getAttribute('data-filtro');
+    marcarFiltro_(boton);
+    pintarAlertasCCTV_();
+  });
+
+  $('#cctvCapas').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-capa]');
+    if (!boton) return;
+    CCTV.capa = boton.getAttribute('data-capa');
+    marcarFiltro_(boton);
+    pintarMapaCCTV_();
+  });
+
+  $('#view-seguridad').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-cctv-accion]');
+    if (!boton) return;
+    accionEventoCCTV_(boton.getAttribute('data-cctv-accion'), boton.getAttribute('data-id'), boton);
+  });
+
+  $('#segAlarmas').addEventListener('click', async function (evento) {
+    var boton = evento.target.closest('[data-seg-resolver]');
+    if (!boton) return;
+    try {
+      await api('apiResolverAlarma', { id: boton.getAttribute('data-seg-resolver'), usuarioId: HMI.state.usuarioId });
+      toast('Alarma resuelta');
+      renderSeguridad().catch(function (error) { toast(error.message, 'error'); });
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+}
+
+function marcarFiltro_(boton) {
+  $$('button', boton.parentNode).forEach(function (b) { b.classList.toggle('activo', b === boton); });
+}
+
+function aplicarTabCCTV_() {
+  $$('#cctvTabs [data-cctv-tab]').forEach(function (b) {
+    b.classList.toggle('activo', b.getAttribute('data-cctv-tab') === CCTV.tab);
+  });
+  ['resumen', 'camaras', 'mapa', 'accesos', 'alertas'].forEach(function (tab) {
+    var panel = document.getElementById('cctvPanel-' + tab);
+    if (panel) panel.classList.toggle('hidden', tab !== CCTV.tab);
+  });
+}
+
+async function accionEventoCCTV_(accion, id, boton) {
+  if (!id) return;
+  boton.disabled = true;
+  try {
+    var funcion = accion === 'resolver' ? 'apiResolverEventoCCTV' : 'apiRevisarEventoCCTV';
+    await api(funcion, { id: id, usuarioId: HMI.state.usuarioId });
+    toast(accion === 'resolver' ? 'Evento CCTV resuelto' : 'Evento CCTV en revisión');
+    await renderSeguridad();
+  } catch (error) {
+    toast(error.message, 'error');
+    boton.disabled = false;
+  }
+}
+
+/* ------------------------------ pintado ------------------------------ */
+
+function pintarSitiosCCTV_() {
+  var datos = CCTV.datos;
+  var opciones = ['<option value="">Todos los sitios</option>'];
+  datos.sitios.forEach(function (s) {
+    opciones.push('<option value="' + esc(s.id) + '">' + esc(s.nombre) + ' · ' + esc(s.ciudad) + '</option>');
+  });
+  var select = $('#cctvSitio');
+  select.innerHTML = opciones.join('');
+  select.value = datos.sedeId || '';
+
+  $('#cctvActualizado').textContent = 'actualizado ' + fmtHora(datos.actualizado);
+  $('#cctvLatencia').textContent = '12 ms';
+  var offline = datos.resumen.offline;
+  $('#cctvEnlace').querySelector('b').textContent = offline
+    ? 'Enlace estable · ' + offline + (offline === 1 ? ' canal offline' : ' canales offline')
+    : 'Enlace estable';
+  $('#cctvContAlertas').textContent = datos.resumen.alertasAbiertas;
+}
+
+function pintarKpisCCTV_() {
+  var r = CCTV.datos.resumen;
+  $('#seguridadKpis').innerHTML = [
+    kpiCard({
+      label: 'Cámaras', valor: fmtNum(r.camaras), pie: r.grabando + ' grabando',
+      clase: 'morado', barra: r.camaras ? (r.online / r.camaras) * 100 : 0, barraClase: 'ok'
+    }),
+    kpiCard({
+      label: 'Online', valor: fmtNum(r.online),
+      pie: r.degradadas + ' degradadas · ' + r.offline + ' offline', clase: 'verde'
+    }),
+    kpiCard({
+      label: 'Uptime 30 días', valor: fmtDec(r.uptime), unidad: '%',
+      pie: 'Disponibilidad del parque de cámaras', clase: 'verde',
+      barra: r.uptime, barraClase: r.uptime > 99 ? 'ok' : 'warn'
+    }),
+    kpiCard({
+      label: 'Alertas abiertas', valor: fmtNum(r.alertasAbiertas),
+      pie: r.nuevas + ' nuevas · ' + r.criticas + ' críticas', clase: 'rojo'
+    }),
+    kpiCard({
+      label: 'Personal en sitio', valor: fmtNum(r.personasEnSitio),
+      pie: r.accesosTurno + ' accesos en 24 h', clase: 'morado'
+    }),
+    kpiCard({
+      label: 'Vehículos dentro', valor: fmtNum(r.vehiculosDentro),
+      pie: r.denegados + ' accesos denegados', clase: 'ambar'
+    })
+  ].join('');
+}
+
+function donutCCTV_(online, degradadas, offline) {
+  var total = online + degradadas + offline;
+  if (!total) return vacioHTML('📷', 'Sin cámaras en este sitio');
+  var radio = 54;
+  var circunferencia = 2 * Math.PI * radio;
+  var partes = [
+    [online, 'var(--green)'],
+    [degradadas, 'var(--amber)'],
+    [offline, 'var(--red)']
+  ];
+  var acumulado = 0;
+  var arcos = partes.map(function (parte) {
+    var largo = (parte[0] / total) * circunferencia;
+    var hueco = total > 1 ? 2.5 : 0;
+    var trazo = Math.max(0, largo - hueco);
+    var arco = trazo > 0.5 ?
+      '<circle cx="66" cy="66" r="' + radio + '" fill="none" stroke="' + parte[1] +
+      '" stroke-width="13" stroke-linecap="round" stroke-dasharray="' + trazo.toFixed(2) + ' ' +
+      (circunferencia - trazo).toFixed(2) + '" stroke-dashoffset="' + (-acumulado).toFixed(2) +
+      '" transform="rotate(-90 66 66)"/>' : '';
+    acumulado += largo;
+    return arco;
+  }).join('');
+
+  return '<svg viewBox="0 0 132 132" role="img" aria-label="Cámaras por estado">' + arcos +
+    '<text x="66" y="63" text-anchor="middle" fill="#e8eefc" font-size="26" font-weight="800">' + total + '</text>' +
+    '<text x="66" y="82" text-anchor="middle" fill="#8892a8" font-size="9.5" letter-spacing="1">CÁMARAS</text></svg>';
+}
+
+function pintarResumenCCTV_() {
+  var d = CCTV.datos;
+  var r = d.resumen;
+
+  $('#cctvCamSub').textContent = r.online + ' / ' + r.camaras + ' online';
+  $('#cctvDonut').innerHTML = donutCCTV_(r.online, r.degradadas, r.offline);
+  $('#cctvLeyenda').innerHTML = [
+    ['Online', r.online, 'var(--green)'],
+    ['Degradadas', r.degradadas, 'var(--amber)'],
+    ['Offline', r.offline, 'var(--red)'],
+    ['Uptime 30 d', fmtDec(r.uptime) + '%', 'var(--cyan)']
+  ].map(function (fila) {
+    return '<div class="fila"><span><i style="background:' + fila[2] + '"></i>' + esc(fila[0]) + '</span>' +
+      '<b>' + esc(fila[1]) + '</b></div>';
+  }).join('');
+
+  var alertasNodos = d.nodos.filter(function (n) { return n.estado !== 'ok'; }).length;
+  $('#cctvNodoSub').textContent = d.nodos.length + ' nodos · ' + alertasNodos + ' con aviso';
+  $('#cctvNodos').innerHTML = d.nodos.length ? d.nodos.map(function (n) {
+    var ubicacion = d.sedeId ? n.detalle : n.sede + ' · ' + n.detalle;
+    return '<div class="list-item">' +
+      '<div class="ico-alerta ' + (n.estado === 'ok' ? 'ok' : 'media') + '">' + (n.estado === 'ok' ? '✓' : '!') + '</div>' +
+      '<div class="txt"><b>' + esc(n.nombre) + '</b><small>' + esc(ubicacion) + '</small></div>' +
+      '<div class="der">' + chip(n.estado === 'ok' ? 'operativo' : 'alerta',
+        n.estado === 'ok' ? 'OK' : 'Señal débil') + '</div></div>';
+  }).join('') : vacioHTML('🖧', 'Sin nodos registrados.');
+
+  var maximo = Math.max.apply(null, d.franjas.map(function (f) { return f.accesos; }).concat([1]));
+  $('#cctvFranjas').innerHTML = d.franjas.map(function (f, i) {
+    var alto = Math.max(4, Math.round((f.accesos / maximo) * 118));
+    var etiqueta = i % 3 === 0 ? '<span class="h">' + esc(f.hora) + '</span>' : '<span class="h">&nbsp;</span>';
+    return '<div class="f" title="' + esc(f.hora) + ':00 · ' + f.accesos + ' accesos · ' + f.alertas + ' alertas">' +
+      (f.alertas ? '<span class="a"></span>' : '') +
+      '<div class="b" style="height:' + alto + 'px"></div>' + etiqueta + '</div>';
+  }).join('');
+
+  $('#cctvAccSub').textContent = d.accesos.length + ' registros';
+  var barras = [
+    ['Personal en sitio', r.personasEnSitio, 'var(--cyan)', Math.max(r.personasEnSitio, 1)],
+    ['Accesos denegados', r.denegados, 'var(--red)', Math.max(r.accesosTurno, 1)],
+    ['Cámaras online', r.online + '/' + r.camaras, 'var(--green)', Math.max(r.camaras, 1)],
+    ['Accesos del turno', r.accesosTurno, 'var(--purple)', Math.max(r.accesosTurno, 1)]
+  ];
+  $('#cctvAccesosResumen').innerHTML = barras.map(function (b) {
+    var valor = typeof b[1] === 'number' ? b[1] : Number(String(b[1]).split('/')[0]);
+    var porcentaje = Math.min(100, (valor / b[3]) * 100);
+    return '<div class="fila"><span>' + esc(b[0]) + '</span><b>' + esc(b[1]) + '</b>' +
+      '<div class="pista"><i style="width:' + porcentaje + '%;background:' + b[2] + '"></i></div></div>';
+  }).join('');
+
+  var abiertas = d.alertas.filter(function (a) { return a.estado !== 'resuelta'; }).slice(0, 4);
+  $('#cctvAlertasResumen').innerHTML = abiertas.length ? abiertas.map(function (a) {
+    return itemAlertaCCTV_(a);
+  }).join('') : vacioHTML('✅', 'Sin alertas CCTV abiertas en este sitio.');
+  enlazarAccionesCCTV_();
+
+  $('#cctvLogSub').textContent = d.logTurno.length + (d.logTurno.length === 1 ? ' acción' : ' acciones');
+  $('#cctvLog').innerHTML = d.logTurno.length ? d.logTurno.map(function (l) {
+    return '<div class="list-item"><div class="txt"><b>' +
+      esc(CCTV_TEXTO.accion[l.accion] || l.accion) + '</b>' +
+      '<small>' + esc(l.detalle) + '</small></div>' +
+      '<div class="der"><small>' + fmtHora(l.timestamp) + '</small></div></div>';
+  }).join('') : vacioHTML('🗂️', 'Sin acciones registradas en el turno.');
+}
+
+function itemAlertaCCTV_(a) {
+  var acciones = a.estado === 'resuelta' ? '' :
+    '<div style="margin-top:6px;display:flex;gap:6px;justify-content:flex-end">' +
+    '<button type="button" class="btn ghost mini" data-cctv-accion="revisar" data-id="' + esc(a.id) + '">Revisar</button>' +
+    '<button type="button" class="btn ghost mini" data-cctv-accion="resolver" data-id="' + esc(a.id) + '">Resolver</button>' +
+    '</div>';
+  var contexto = CCTV.datos && CCTV.datos.sedeId ? '' : ' · ' + esc(a.sede);
+  return '<div class="list-item">' +
+    '<div class="ico-alerta ' + esc(a.severidad) + '">' + esc(iconoAlarma(a.severidad)) + '</div>' +
+    '<div class="txt"><b>' + esc(a.mensaje) + '</b>' +
+    '<small>' + esc(a.camara || 'Sin cámara') + ' · ' + esc(a.zona || 'Sin zona') + ' · ' +
+    fmtFechaHora(a.timestamp) + contexto + '</small></div>' +
+    '<div class="der">' + chip(a.estado, CCTV_TEXTO.evento[a.estado] || a.estado) + acciones + '</div></div>';
+}
+
+function pintarMuroCCTV_() {
+  var muro = CCTV.datos.muro;
+  $('#cctvMuroSub').textContent = muro.length + ' canales · ' + CCTV.datos.turno;
+  $('#cctvMuro').innerHTML = muro.map(function (c) {
+    return '<div class="canal ' + esc(c.estado) + '">' +
+      '<div class="video">' +
+      '<span class="rec"><i></i>REC</span>' +
+      '<span class="cam">' + esc(c.codigo) + ' · ' + esc(c.zona) + '</span>' +
+      '<span class="senal">' + (c.estado === 'offline' ? 'SIN SEÑAL' : (c.estado === 'degradada' ? 'SEÑAL DÉBIL' : '● VIVO')) + '</span>' +
+      '</div>' +
+      '<div class="pie"><b>' + esc(c.nombre) + '</b><small>' + esc(c.sede) + '</small></div></div>';
+  }).join('') || vacioHTML('📺', 'Sin canales disponibles.');
+}
+
+function pintarCamarasCCTV_() {
+  var filtro = CCTV.filtroCamaras;
+  var lista = CCTV.datos.camaras.filter(function (c) {
+    return filtro === 'todas' || c.estado === filtro;
+  });
+  $('#cctvTablaCamaras').innerHTML = lista.length ? lista.map(function (c) {
+    return '<tr>' +
+      '<td class="celda-titulo">' + esc(c.codigo) + '</td>' +
+      '<td><span class="celda-titulo">' + esc(c.nombre) + '</span><span class="celda-sub">' +
+      esc(c.modelo) + ' · ' + esc(c.resolucion) + ' · ' + esc(c.ip) + '</span></td>' +
+      '<td>' + esc(c.zona) + '</td>' +
+      '<td>' + esc(c.sede) + '</td>' +
+      '<td>' + chip(c.estado, CCTV_TEXTO.camara[c.estado] || c.estado) + '</td>' +
+      '<td>' + (c.grabando ? chip('operativo', 'Grabando') : chip('critico', 'Detenida')) + '</td>' +
+      '<td>' + fmtDec(c.uptime) + '%</td>' +
+      '<td>' + fmtFechaHora(c.ultimaSenal) + '</td></tr>';
+  }).join('') : '<tr><td colspan="8">' + vacioHTML('🎥', 'No hay cámaras con este filtro.') + '</td></tr>';
+}
+
+function pintarMapaCCTV_() {
+  var capa = (window.MAPA_CCTV && MAPA_CCTV.capas[CCTV.capa]) || null;
+  if (!capa) {
+    $('#cctvMapa').innerHTML = vacioHTML('🗺️', 'Sin datos de mapa.');
+    return;
+  }
+
+  var svg = '<svg viewBox="0 0 1000 1000" role="img" aria-label="Mapa ' + esc(capa.nombre) + '">' +
+    '<defs><pattern id="mallaCCTV" width="50" height="50" patternUnits="userSpaceOnUse">' +
+    '<path d="M50 0H0V50" fill="none" stroke="rgba(0,212,255,.07)" stroke-width="1"/></pattern></defs>' +
+    '<rect width="1000" height="1000" fill="url(#mallaCCTV)"/>' +
+    '<path class="base" d="' + capa.path + '"/>';
+
+  if (capa.sub) {
+    svg += '<path class="sub" d="' + capa.sub.path + '"/>';
+  }
+
+  (capa.marcadores || []).forEach(function (m) {
+    var activo = CCTV.sitio && m.id === CCTV.sitio ? ' activo' : '';
+    var arriba = m.ancla === 'arriba';
+    var tx = arriba ? m.x : m.x + 13;
+    var ty = arriba ? m.y - 14 : m.y + 5;
+    var ancla = arriba ? 'middle' : 'start';
+    svg += '<g class="marcador' + activo + '">' +
+      '<circle cx="' + m.x + '" cy="' + m.y + '" r="7"/>' +
+      '<text x="' + tx + '" y="' + ty + '" text-anchor="' + ancla + '">' + esc(m.nombre) + '</text></g>';
+  });
+
+  (capa.zonas || []).forEach(function (z) {
+    var ancho = z.nombre.length * 8.6 + 20;
+    svg += '<g class="zona ' + esc(z.tono || '') + '">' +
+      '<rect x="' + (z.x - ancho / 2) + '" y="' + (z.y - 15) + '" width="' + ancho +
+      '" height="30" rx="6"/>' +
+      '<text x="' + z.x + '" y="' + (z.y + 5) + '" text-anchor="middle">' + esc(z.nombre) + '</text></g>';
+  });
+
+  svg += '</svg>';
+  $('#cctvMapa').innerHTML = svg;
+  $('#cctvMapaFuente').textContent = MAPA_CCTV.fuente || '';
+
+  var capaSitios = CCTV.capa === 'colombia' ? 5 : (CCTV.capa === 'antioquia' ? 2 : 1);
+  $('#cctvMapaSitiosSub').textContent = capaSitios + ' en esta capa';
+  $('#cctvSitiosMapa').innerHTML = CCTV.datos.sitios.map(function (s) {
+    return '<div class="list-item"><div class="txt"><b>' + esc(s.nombre) + '</b>' +
+      '<small>' + esc(s.ciudad) + ' · ' + esc(s.detalle) + '</small></div>' +
+      '<div class="der"><small>' + s.online + '/' + s.camaras + ' online · ' + s.alertas +
+      ' alertas</small></div></div>';
+  }).join('');
+}
+
+function pintarAccesosCCTV_() {
+  var filtro = CCTV.filtroAccesos;
+  var lista = CCTV.datos.accesos.filter(function (a) {
+    if (filtro === 'todos') return true;
+    if (filtro === 'denegado') return a.resultado === 'denegado';
+    return a.tipo === filtro;
+  });
+  $('#cctvTablaAccesos').innerHTML = lista.length ? lista.map(function (a) {
+    var icono = a.tipo === 'vehiculo' ? '🚚' : '👤';
+    return '<tr>' +
+      '<td class="celda-titulo">' + fmtHora(a.timestamp) + '</td>' +
+      '<td>' + esc(a.sede) + '</td>' +
+      '<td>' + esc(a.punto) + '</td>' +
+      '<td class="celda-titulo">' + icono + ' ' + esc(a.identificacion) + '</td>' +
+      '<td><span class="celda-titulo">' + esc(a.nombre) + '</span><span class="celda-sub">' +
+      esc(a.detalle) + '</span></td>' +
+      '<td>' + chip(a.sentido, CCTV_TEXTO.sentido[a.sentido] || a.sentido) + '</td>' +
+      '<td>' + chip(a.resultado, CCTV_TEXTO.resultado[a.resultado] || a.resultado) + '</td></tr>';
+  }).join('') : '<tr><td colspan="7">' + vacioHTML('🚪', 'No hay accesos con este filtro.') + '</td></tr>';
+}
+
+function pintarAlertasCCTV_() {
+  var filtro = CCTV.filtroAlertas;
+  var lista = CCTV.datos.alertas.filter(function (a) {
+    return filtro === 'todas' || a.estado === filtro;
+  });
+  $('#cctvAlertasLista').innerHTML = lista.length ? lista.map(function (a) {
+    return itemAlertaCCTV_(a);
+  }).join('') : vacioHTML('✅', 'Sin alertas CCTV con este filtro.');
+}
+
+function pintarAlarmasHMI_() {
+  var alarmas = CCTV.datos.alarmasHMI || { items: [], resumen: { total: 0 } };
+  var activas = alarmas.items.filter(function (a) { return a.estado !== 'resuelta'; });
+  $('#segAlarmasCount').textContent = activas.length;
+  $('#segAlarmas').innerHTML = activas.length ? activas.map(function (a) {
+    return '<div class="list-item">' +
+      '<div class="ico-alerta ' + esc(a.severidad) + '">' + esc(iconoAlarma(a.severidad)) + '</div>' +
+      '<div class="txt"><b>' + esc(a.mensaje) + '</b><small>' + esc(a.sede) + ' · ' +
+      fmtFechaHora(a.creadoEn) + '</small></div>' +
+      '<div class="der">' + chip(a.estado) +
+      ' <button class="btn ghost mini" data-seg-resolver="' + esc(a.id) + '">Resolver</button></div></div>';
+  }).join('') : vacioHTML('✅', 'Sin alarmas de seguridad del HMI activas.');
+}
+
+// Los botones de acción dentro de listas se atienden por delegación en #view-seguridad.
+function enlazarAccionesCCTV_() { /* delegado en enlazarCCTV_ */ }
+</script>

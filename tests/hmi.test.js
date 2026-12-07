@@ -13,7 +13,8 @@ test('la instalación crea las hojas y los datos semilla', () => {
   const libro = env.libroPorId(env.propiedades.get('SPREADSHEET_ID'));
   const nombres = libro.getSheets().map((h) => h.getName());
 
-  ['Sedes', 'Usuarios', 'Activos', 'Proveedores', 'Documentos', 'Procesos', 'Alarmas', 'Lecturas', 'Eventos', 'Config']
+  ['Sedes', 'Usuarios', 'Activos', 'Proveedores', 'Documentos', 'Procesos', 'Alarmas', 'Lecturas', 'Eventos', 'Config',
+    'CCTV Cámaras', 'CCTV Nodos', 'CCTV Eventos', 'CCTV Accesos']
     .forEach((nombre) => assert.ok(nombres.includes(nombre), 'falta la hoja ' + nombre));
 
   assert.strictEqual(env.hoja('Sedes').length - 1, 4, 'cuatro sedes');
@@ -347,4 +348,63 @@ test('el asistente responde con datos reales por intención', () => {
 
   const vacio = env.ejecutar('apiPreguntarAsistente', { texto: '' });
   assert.strictEqual(vacio.ok, false);
+});
+
+test('el centro CCTV consolida cámaras, nodos, alertas y accesos', () => {
+  const env = nuevo();
+  const todo = env.ejecutar('apiCentroCCTV', {});
+
+  assert.strictEqual(todo.sitios.length, 5, 'cuatro sedes + bodega de Girardota');
+  assert.strictEqual(todo.resumen.camaras, 120);
+  assert.strictEqual(todo.franjas.length, 24, 'histograma de 24 franjas');
+  assert.ok(todo.resumen.denegados > 0, 'hay accesos denegados');
+  assert.ok(todo.resumen.personasEnSitio >= 0);
+
+  const girardota = todo.sitios.filter((s) => s.id === 'SIT-GIR')[0];
+  assert.strictEqual(girardota.camaras, 50);
+  assert.strictEqual(girardota.online, 48);
+
+  const centro = env.ejecutar('apiCentroCCTV', { sedeId: 'SIT-GIR' });
+  assert.strictEqual(centro.resumen.camaras, 50);
+  assert.strictEqual(centro.resumen.degradadas, 1);
+  assert.strictEqual(centro.resumen.offline, 1);
+  assert.ok(centro.resumen.uptime > 99, 'uptime del parque de cámaras');
+  assert.strictEqual(centro.muro.length, 6, 'muro de seis canales');
+  assert.ok(centro.muro.every((c) => c.estado !== 'offline'), 'el muro prioriza canales con señal');
+  assert.ok(centro.camaras.some((c) => c.codigo === 'ACC-MUELLE-03'), 'cámara del modelo original');
+  assert.ok(centro.nodos.some((n) => n.nombre === 'Servidor DSS Pro' && n.estado === 'ok'));
+  assert.ok(centro.nodos.some((n) => n.nombre === 'Radar perimetral' && n.estado === 'alerta'));
+  assert.ok(centro.alertas.some((a) => a.camara === 'ACC-MUELLE-03' && a.tipo === 'acceso_denegado'));
+  assert.ok(centro.accesos.some((a) => a.identificacion === 'JKL-236'), 'accesos vehiculares del turno');
+
+  const pereira = env.ejecutar('apiCentroCCTV', { sedeId: 'SED-001' });
+  assert.ok(pereira.camaras.every((c) => c.sedeId === 'SED-001'));
+  assert.ok(pereira.accesos.every((a) => a.sedeId === 'SED-001'));
+  assert.strictEqual(pereira.camaras.length, 16);
+});
+
+test('las alertas CCTV se revisan y resuelven con auditoría', () => {
+  const env = nuevo();
+  const centro = env.ejecutar('apiCentroCCTV', { sedeId: 'SIT-GIR' });
+  const pendiente = centro.alertas.filter((a) => a.estado === 'nueva')[0];
+  assert.ok(pendiente, 'hay alertas nuevas');
+
+  const revisada = env.ejecutar('apiRevisarEventoCCTV', { id: pendiente.id, usuarioId: 'USR-002' });
+  assert.strictEqual(revisada.ok, true);
+  assert.strictEqual(revisada.estado, 'en_revision');
+
+  const resuelta = env.ejecutar('apiResolverEventoCCTV', { id: pendiente.id, usuarioId: 'USR-002' });
+  assert.strictEqual(resuelta.ok, true);
+  assert.strictEqual(resuelta.estado, 'resuelta');
+
+  const repetida = env.ejecutar('apiResolverEventoCCTV', { id: pendiente.id });
+  assert.strictEqual(repetida.ok, false, 'un evento resuelto no se vuelve a resolver');
+
+  const inexistente = env.ejecutar('apiRevisarEventoCCTV', { id: 'CEV-9999' });
+  assert.strictEqual(inexistente.ok, false);
+
+  const despues = env.ejecutar('apiCentroCCTV', { sedeId: 'SIT-GIR' });
+  assert.strictEqual(despues.resumen.alertasAbiertas, centro.resumen.alertasAbiertas - 1);
+  assert.ok(despues.logTurno.length >= 2, 'la bitácora registra las acciones');
+  assert.ok(despues.logTurno.some((l) => l.accion === 'cctv_evento_resuelto'));
 });

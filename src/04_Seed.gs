@@ -210,7 +210,8 @@ function datosSemilla() {
     documentos: documentos,
     procesos: procesos,
     alarmas: alarmas,
-    lecturas: generarLecturasHistoricas(sedes)
+    lecturas: generarLecturasHistoricas(sedes),
+    cctv: datosCCTV()
   };
 }
 
@@ -244,4 +245,259 @@ function generarLecturasHistoricas(sedes) {
     }
   });
   return filas;
+}
+
+/* ------------------------------------------------------------------ */
+/* CCTV: cámaras, nodos, eventos y accesos                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Inventario CCTV de las cuatro sedes más la bodega de Girardota
+ * (centro de monitoreo), con salud de nodos, eventos del turno y
+ * accesos de las últimas 24 horas.
+ */
+function datosCCTV() {
+  var ahora = new Date();
+  var camaras = [];
+  var nodos = [];
+  var eventos = [];
+  var accesos = [];
+
+  function hace(minutos) {
+    return fechaAISO(new Date(ahora.getTime() - Number(minutos) * 60000));
+  }
+
+  var plan = [
+    { sedeId: 'SED-001', prefijo: 'P', total: 16, degradadas: 1, offline: 1,
+      zonas: ['Muelle', 'Bodega', 'Oficinas', 'Parqueadero', 'Perímetro'] },
+    { sedeId: 'SED-002', prefijo: 'B', total: 22, degradadas: 1, offline: 2,
+      zonas: ['Muelle', 'Bodega', 'Oficinas', 'Parqueadero', 'Perímetro', 'Portería'] },
+    { sedeId: 'SED-003', prefijo: 'M', total: 14, degradadas: 1, offline: 1,
+      zonas: ['Bodega', 'Oficinas', 'Parqueadero', 'Perímetro'] },
+    { sedeId: 'SED-004', prefijo: 'C', total: 18, degradadas: 2, offline: 1,
+      zonas: ['Muelle', 'Oficinas', 'Bodega', 'Perímetro'] },
+    { sedeId: SITIO_CCTV_BODEGA, prefijo: '', total: 50, degradadas: 1, offline: 1,
+      zonas: ['Oficinas', 'Bodega A', 'Muelle', 'Portería', 'Perímetro', 'Pasillo', 'Administración', 'Vía'] }
+  ];
+
+  var etiquetas = {
+    'Muelle': ['Muelle 1', 'Muelle 2', 'Muelle 3'],
+    'Bodega': ['Bodega A', 'Bodega B', 'Pasillo central'],
+    'Bodega A': ['Bodega A norte', 'Bodega A sur', 'Estantería 12'],
+    'Oficinas': ['Oficinas administración', 'Recepción', 'Sala de juntas'],
+    'Parqueadero': ['Parqueadero visitantes', 'Patio de maniobras', 'Zona de carga'],
+    'Perímetro': ['Cerco perimetral norte', 'Cerco perimetral sur', 'Malla oriental'],
+    'Portería': ['Portón vehicular', 'Portería peatonal', 'Garita'],
+    'Pasillo': ['Pasillo bodega A', 'Pasillo despachos'],
+    'Administración': ['Administración', 'Coordinación HSE'],
+    'Vía': ['Vía de acceso', 'Salida a la vía']
+  };
+
+  var modelos = ['Hikvision DS-2CD2143G2', 'Hikvision DS-2DE4425IW', 'Dahua IPC-HFW3241E', 'Dahua SD49425XB'];
+  var resoluciones = ['1080p', '4 MP', '4 MP', '1080p'];
+
+  // Códigos especiales del modelo de Girardota (coinciden con las alertas del tablero).
+  var codigosGirardota = {
+    3: ['ACC-MUELLE-03', 'Control acceso muelle 3', 'Muelle'],
+    9: ['CAM-009', 'Cerco perimetral norte', 'Perímetro'],
+    12: ['CAM-PAS-A12', 'Pasillo bodega A', 'Bodega A'],
+    14: ['CAM-014', 'Portón', 'Portería'],
+    27: ['CAM-027', 'Patio', 'Parqueadero'],
+    33: ['CAM-ADM-03', 'Administración', 'Administración'],
+    41: ['CAM-041', 'Vía', 'Vía']
+  };
+
+  plan.forEach(function (sitio, indiceSitio) {
+    var desdeOffline = sitio.total - sitio.offline + 1;
+    var desdeDegradada = desdeOffline - sitio.degradadas;
+
+    for (var canal = 1; canal <= sitio.total; canal++) {
+      var estado = canal >= desdeOffline ? 'offline' : (canal >= desdeDegradada ? 'degradada' : 'online');
+      var especial = sitio.sedeId === SITIO_CCTV_BODEGA ? codigosGirardota[canal] : null;
+      var zona = especial ? especial[2] : sitio.zonas[canal % sitio.zonas.length];
+      var opciones = etiquetas[zona] || [zona];
+      var nombre = especial ? especial[1] : opciones[canal % opciones.length];
+      var numeroCanal = sitio.prefijo ? ('0' + canal).slice(-2) : ('00' + canal).slice(-3);
+      var codigo = especial ? especial[0] : 'CAM-' + sitio.prefijo + numeroCanal;
+
+      camaras.push({
+        id: PREFIJOS.camara + '-' + ('0000' + (camaras.length + 1)).slice(-4),
+        sedeId: sitio.sedeId,
+        canal: canal,
+        codigo: codigo,
+        nombre: nombre,
+        zona: zona,
+        modelo: modelos[canal % modelos.length],
+        resolucion: resoluciones[canal % resoluciones.length],
+        ip: '10.' + (40 + indiceSitio) + '.' + (10 + (canal % 20)) + '.' + (20 + canal),
+        estado: estado,
+        grabando: estado === 'offline' ? 'false' : 'true',
+        uptime: estado === 'online' ? redondear(99.99 - (canal % 5) * 0.02, 2)
+          : (estado === 'degradada' ? 96.4 : 87.9),
+        bitrateMbps: estado === 'online' ? redondear(4.2 + (canal % 7) * 0.35, 1)
+          : (estado === 'degradada' ? 1.6 : 0),
+        ultimaSenal: estado === 'online' ? hace(canal % 3)
+          : (estado === 'degradada' ? hace(3 + canal % 9) : hace(1440 * 5))
+      });
+    }
+  });
+
+  var nodosPlan = [
+    ['SED-001', 'NVR principal', 'nvr', 'ok', 'Disco 41% · 7 días de grabación', 'disco', 41],
+    ['SED-001', 'Switch PoE bodega', 'switch', 'ok', '24 puertos · 16 activos', 'puertos', 16],
+    ['SED-002', 'Servidor DSS Pro', 'dss', 'ok', 'Latencia 11 ms · CPU 38%', 'latencia', 11],
+    ['SED-002', 'NVR principal', 'nvr', 'alerta', 'Disco 78% · quedan 2 días', 'disco', 78],
+    ['SED-002', 'Switch PoE bodega', 'switch', 'ok', '48 puertos · 34 activos', 'puertos', 34],
+    ['SED-003', 'NVR principal', 'nvr', 'alerta', 'Disco 76% · quedan 3 días', 'disco', 76],
+    ['SED-003', 'Switch PoE bodega', 'switch', 'ok', '24 puertos · 14 activos', 'puertos', 14],
+    ['SED-004', 'NVR principal', 'nvr', 'alerta', 'Disco 71% · quedan 4 días', 'disco', 71],
+    ['SED-004', 'Radar perimetral', 'radar', 'alerta', 'Señal débil en el cerco sur', 'señal', 62],
+    ['SED-004', 'Switch PoE bodega', 'switch', 'ok', '24 puertos · 18 activos', 'puertos', 18],
+    [SITIO_CCTV_BODEGA, 'Servidor DSS Pro', 'dss', 'ok', 'Latencia 12 ms · CPU 34%', 'latencia', 12],
+    [SITIO_CCTV_BODEGA, 'NVR principal', 'nvr', 'ok', 'Disco 42% · 9 días de grabación', 'disco', 42],
+    [SITIO_CCTV_BODEGA, 'Switch PoE muelle', 'switch', 'ok', '24 puertos · 21 activos', 'puertos', 21],
+    [SITIO_CCTV_BODEGA, 'Radar perimetral', 'radar', 'alerta', 'Señal débil en el cerco oriental', 'señal', 58],
+    [SITIO_CCTV_BODEGA, 'Base de datos', 'bd', 'ok', 'Última copia hace 22 min', 'copia', 22]
+  ];
+
+  nodosPlan.forEach(function (n) {
+    nodos.push({
+      id: PREFIJOS.nodoCctv + '-' + ('0000' + (nodos.length + 1)).slice(-4),
+      sedeId: n[0],
+      nombre: n[1],
+      tipo: n[2],
+      estado: n[3],
+      detalle: n[4],
+      metrica: n[5],
+      valor: n[6],
+      actualizadoEn: hace(nodos.length % 7)
+    });
+  });
+
+  var camaraPorCodigo = {};
+  camaras.forEach(function (c) {
+    camaraPorCodigo[c.sedeId + '|' + c.codigo] = c;
+  });
+
+  function evento(sedeId, codigo, tipo, severidad, mensaje, estado, minutosAtras) {
+    var camara = camaraPorCodigo[sedeId + '|' + codigo];
+    var reconocida = estado === 'nueva' ? '' : hace(Math.max(0, minutosAtras - 6));
+    eventos.push({
+      id: PREFIJOS.eventoCctv + '-' + ('0000' + (eventos.length + 1)).slice(-4),
+      timestamp: hace(minutosAtras),
+      sedeId: sedeId,
+      camaraId: camara ? camara.id : '',
+      tipo: tipo,
+      severidad: severidad,
+      mensaje: mensaje,
+      estado: estado,
+      reconocidaEn: reconocida,
+      reconocidaPor: reconocida ? 'USR-004' : '',
+      resueltaEn: estado === 'resuelta' ? hace(Math.max(0, minutosAtras - 24)) : '',
+      resueltaPor: estado === 'resuelta' ? 'USR-004' : ''
+    });
+  }
+
+  evento(SITIO_CCTV_BODEGA, 'ACC-MUELLE-03', 'acceso_denegado', 'critica',
+    'Acceso denegado en puerta muelle 3 · carné vencido', 'nueva', 12);
+  evento(SITIO_CCTV_BODEGA, 'CAM-PAS-A12', 'merodeo', 'media',
+    'Merodeo prolongado en pasillo bodega A', 'en_revision', 25);
+  evento(SITIO_CCTV_BODEGA, 'CAM-ADM-03', 'velocidad_anomala', 'media',
+    'Velocidad anómala en pasillo de administración', 'nueva', 38);
+  evento(SITIO_CCTV_BODEGA, 'CAM-041', 'perdida_video', 'critica',
+    'Pérdida de video en cámara de la vía de acceso', 'en_revision', 132);
+  evento(SITIO_CCTV_BODEGA, 'CAM-009', 'cruce_linea', 'media',
+    'Cruce de línea en el cerco perimetral norte', 'resuelta', 320);
+  evento('SED-004', 'CAM-C18', 'perdida_video', 'critica',
+    'CCTV sector bodega sin señal desde hace 5 días', 'nueva', 1440 * 5);
+  evento('SED-002', 'CAM-B18', 'zona_restringida', 'critica',
+    'Movimiento en zona restringida del muelle de despacho', 'nueva', 190);
+  evento('SED-001', 'CAM-P13', 'merodeo', 'media',
+    'Merodeo en el parqueadero de visitantes', 'en_revision', 410);
+  evento('SED-003', 'CAM-M11', 'cruce_linea', 'media',
+    'Cruce de línea en el perímetro sur', 'resuelta', 1500);
+  evento('SED-002', 'CAM-B13', 'sabotaje', 'critica',
+    'Cámara tapada en bodega B', 'resuelta', 2600);
+  evento(SITIO_CCTV_BODEGA, 'CAM-014', 'acceso_denegado', 'media',
+    'Intento de acceso vehicular con autorización de otra sede', 'resuelta', 2400);
+
+  var personas = [
+    ['Laura Ríos', 'Operaria de despacho', 'C.C. 1.036.552.118'],
+    ['Marta Ruiz', 'Auditora de inventario', 'C.C. 43.822.119'],
+    ['Julián Mora', 'Coordinador HSE', 'C.C. 1.020.884.553'],
+    ['Andrés Peña', 'Montacarguista', 'C.C. 1.017.223.904'],
+    ['Diana Salazar', 'Auxiliar administrativa', 'C.C. 52.998.140'],
+    ['Felipe Castaño', 'Técnico de red', 'C.C. 80.221.447'],
+    ['Natalia Vargas', 'Supervisora de calidad', 'C.C. 1.039.774.221'],
+    ['Óscar Jiménez', 'Mantenimiento electromecánico', 'C.C. 79.554.301']
+  ];
+
+  var vehiculos = [
+    ['JKL-236', 'Camión C2', 'Servientrega'],
+    ['TXL-771', 'Furgón', 'Mercacentro S.A.S.'],
+    ['NHR-905', 'Camión NHR', 'Distribuciones Fundaserinco'],
+    ['WQP-137', 'Camión C3', 'Logística del Norte'],
+    ['SKD-482', 'Tractomula', 'Transportes Andina'],
+    ['GHT-318', 'Camioneta', 'Suministros del Valle'],
+    ['PQR-620', 'Turbo', 'Ferretería Central Bogotá']
+  ];
+
+  var puntos = ['Muelle 1', 'Muelle 3', 'Portería vehicular', 'Portería peatonal', 'Parqueadero'];
+
+  // Accesos distribuidos en las últimas 24 horas (curva de turno).
+  plan.forEach(function (sitio, indiceSitio) {
+    for (var slot = 0; slot < 24; slot++) {
+      var cantidad = 3 + ((slot + indiceSitio) % 3);
+      for (var k = 0; k < cantidad; k++) {
+        var indice = slot * 5 + k + indiceSitio;
+        var esVehiculo = indice % 3 === 0;
+        var persona = personas[indice % personas.length];
+        var vehiculo = vehiculos[indice % vehiculos.length];
+        var denegado = indice % 17 === 0;
+        var sentido = esVehiculo
+          ? (indice % 2 === 0 ? 'ingreso' : 'salida')
+          : (indice % 5 === 0 ? 'salida' : 'ingreso');
+        accesos.push({
+          id: PREFIJOS.accesoCctv + '-' + ('0000' + (accesos.length + 1)).slice(-4),
+          timestamp: hace(slot * 60 + (indice % 47)),
+          sedeId: sitio.sedeId,
+          punto: puntos[indice % puntos.length],
+          tipo: esVehiculo ? 'vehiculo' : 'persona',
+          identificacion: esVehiculo ? vehiculo[0] : persona[2],
+          nombre: esVehiculo ? vehiculo[2] : persona[0],
+          empresa: esVehiculo ? vehiculo[2] : 'Fundaserinco',
+          sentido: sentido,
+          resultado: denegado ? 'denegado' : 'permitido',
+          detalle: esVehiculo ? vehiculo[1] : persona[1]
+        });
+      }
+    }
+  });
+
+  // Vehículos históricos del turno de Girardota (coinciden con el tablero CCTV).
+  var vehiculosGirardota = [
+    ['JKL-236', 'Camión C2', 'Servientrega', 'ingreso', 'permitido', 8, 'Muelle 1'],
+    ['TXL-771', 'Furgón', 'Mercacentro S.A.S.', 'ingreso', 'denegado', 12, 'Portería vehicular'],
+    ['NHR-905', 'Camión NHR', 'Distribuciones Fundaserinco', 'ingreso', 'permitido', 16, 'Muelle 3'],
+    ['WQP-137', 'Camión C3', 'Logística del Norte', 'salida', 'permitido', 21, 'Portería vehicular'],
+    ['SKD-482', 'Tractomula', 'Transportes Andina', 'ingreso', 'permitido', 28, 'Muelle 1']
+  ];
+
+  vehiculosGirardota.forEach(function (v) {
+    accesos.push({
+      id: PREFIJOS.accesoCctv + '-' + ('0000' + (accesos.length + 1)).slice(-4),
+      timestamp: hace(v[5]),
+      sedeId: SITIO_CCTV_BODEGA,
+      punto: v[6],
+      tipo: 'vehiculo',
+      identificacion: v[0],
+      nombre: v[2],
+      empresa: v[2],
+      sentido: v[3],
+      resultado: v[4],
+      detalle: v[1]
+    });
+  });
+
+  return { camaras: camaras, nodos: nodos, eventos: eventos, accesos: accesos };
 }

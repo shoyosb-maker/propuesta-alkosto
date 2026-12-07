@@ -23,6 +23,7 @@ function setup() {
 
   crearHojas_(ss);
   var filasSembradas = sembrarDatos_();
+  filasSembradas += sembrarCCTV_();
   var carpetas = asegurarCarpetas_();
   asegurarConfig_();
 
@@ -87,6 +88,21 @@ function sembrarDatos_() {
     entidad: 'sistema', entidadId: 'setup', detalle: 'Carga inicial de datos semilla'
   }]);
   recalcularDocumentos();
+  return total;
+}
+
+/**
+ * Carga el inventario CCTV en instalaciones nuevas o cuando las hojas CCTV
+ * están vacías (setup idempotente).
+ */
+function sembrarCCTV_() {
+  if (leerTabla(HOJAS.cctvCamaras).filas.length > 0) return 0;
+  var datos = datosCCTV();
+  var total = 0;
+  total += agregarFilas(HOJAS.cctvCamaras, datos.camaras);
+  total += agregarFilas(HOJAS.cctvNodos, datos.nodos);
+  total += agregarFilas(HOJAS.cctvEventos, datos.eventos);
+  total += agregarFilas(HOJAS.cctvAccesos, datos.accesos);
   return total;
 }
 

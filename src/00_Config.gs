@@ -20,7 +20,11 @@ const HOJAS = {
   alarmas: 'Alarmas',
   lecturas: 'Lecturas',
   eventos: 'Eventos',
-  config: 'Config'
+  config: 'Config',
+  cctvCamaras: 'CCTV Cámaras',
+  cctvNodos: 'CCTV Nodos',
+  cctvEventos: 'CCTV Eventos',
+  cctvAccesos: 'CCTV Accesos'
 };
 
 const CABECERAS = {
@@ -33,7 +37,11 @@ const CABECERAS = {
   Alarmas: ['id', 'sedeId', 'activoId', 'categoria', 'severidad', 'mensaje', 'estado', 'creadoEn', 'reconocidaEn', 'reconocidaPor', 'resueltaEn', 'resueltaPor'],
   Lecturas: ['id', 'timestamp', 'sedeId', 'activoId', 'variable', 'valor'],
   Eventos: ['id', 'timestamp', 'usuarioId', 'accion', 'entidad', 'entidadId', 'detalle'],
-  Config: ['clave', 'valor']
+  Config: ['clave', 'valor'],
+  'CCTV Cámaras': ['id', 'sedeId', 'canal', 'codigo', 'nombre', 'zona', 'modelo', 'resolucion', 'ip', 'estado', 'grabando', 'uptime', 'bitrateMbps', 'ultimaSenal'],
+  'CCTV Nodos': ['id', 'sedeId', 'nombre', 'tipo', 'estado', 'detalle', 'metrica', 'valor', 'actualizadoEn'],
+  'CCTV Eventos': ['id', 'timestamp', 'sedeId', 'camaraId', 'tipo', 'severidad', 'mensaje', 'estado', 'reconocidaEn', 'reconocidaPor', 'resueltaEn', 'resueltaPor'],
+  'CCTV Accesos': ['id', 'timestamp', 'sedeId', 'punto', 'tipo', 'identificacion', 'nombre', 'empresa', 'sentido', 'resultado', 'detalle']
 };
 
 const CONFIG_DEFECTO = {
@@ -105,5 +113,38 @@ const PREFIJOS = {
   proceso: 'PRC',
   alarma: 'ALM',
   lectura: 'LEC',
-  evento: 'EVT'
+  evento: 'EVT',
+  camara: 'CAM',
+  nodoCctv: 'NOD',
+  eventoCctv: 'CEV',
+  accesoCctv: 'ACE'
 };
+
+/* ------------------------------------------------------------------ */
+/* CCTV                                                                */
+/* ------------------------------------------------------------------ */
+
+// Sede adicional del centro de monitoreo (no participa en documentos ni KPIs).
+const SITIO_CCTV_BODEGA = 'SIT-GIR';
+
+const ESTADOS_CAMARA_CCTV = ['online', 'degradada', 'offline'];
+
+const ESTADOS_EVENTO_CCTV = ['nueva', 'en_revision', 'resuelta'];
+
+const TIPOS_EVENTO_CCTV = [
+  { id: 'acceso_denegado', nombre: 'Acceso denegado', severidad: 'critica' },
+  { id: 'merodeo', nombre: 'Merodeo prolongado', severidad: 'media' },
+  { id: 'zona_restringida', nombre: 'Movimiento en zona restringida', severidad: 'critica' },
+  { id: 'velocidad_anomala', nombre: 'Velocidad anómala en pasillo', severidad: 'media' },
+  { id: 'perdida_video', nombre: 'Pérdida de video', severidad: 'critica' },
+  { id: 'cruce_linea', nombre: 'Cruce de línea perimetral', severidad: 'media' },
+  { id: 'sabotaje', nombre: 'Sabotaje o tapado de cámara', severidad: 'critica' }
+];
+
+const TIPOS_NODO_CCTV = [
+  { id: 'dss', nombre: 'Servidor DSS Pro' },
+  { id: 'nvr', nombre: 'NVR' },
+  { id: 'switch', nombre: 'Switch PoE' },
+  { id: 'radar', nombre: 'Radar perimetral' },
+  { id: 'bd', nombre: 'Base de datos' }
+];

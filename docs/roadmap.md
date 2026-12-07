@@ -53,8 +53,8 @@ Cada requisito tiene su implementación y su evidencia. Las pruebas se ejecutan 
 | ID | Requisito | Implementación | Evidencia / prueba | Estado |
 |---|---|---|---|---|
 | RF-01 | Instalación en un solo paso y re-ejecutable | `setup()` en [05_Instalador.gs](../src/05_Instalador.gs) | `la instalación crea las hojas y los datos semilla`, `setup es idempotente` | ✅ |
-| RF-02 | Base con 10 hojas y encabezados | `crearHojas_`, `CABECERAS` en [00_Config.gs](../src/00_Config.gs) | `la instalación crea...` | ✅ |
-| RF-03 | Datos ficticios coherentes (4 sedes, 12 proveedores, 16 activos, 35 documentos, 72 h) | `datosSemilla`, `generarLecturasHistoricas` | `la instalación crea...` | ✅ |
+| RF-02 | Base con 14 hojas y encabezados | `crearHojas_`, `CABECERAS` en [00_Config.gs](../src/00_Config.gs) | `la instalación crea...` | ✅ |
+| RF-03 | Datos ficticios coherentes (4 sedes, 12 proveedores, 16 activos, 35 documentos, 72 h, 120 cámaras CCTV) | `datosSemilla`, `generarLecturasHistoricas`, `datosCCTV` | `la instalación crea...`, `el centro CCTV consolida...` | ✅ |
 | RF-04 | Catálogos, sedes y usuarios al cliente | `apiBootstrap` | `el bootstrap expone catálogos, sedes y usuarios` | ✅ |
 | RF-05 | Panel consolidado (KPIs, semáforo, SLA, alarmas, estado técnico) | `apiDashboard` | `el panel consolida KPIs con datos reales` | ✅ |
 | RF-06 | Serie móvil 24 h vs 24 h previas (correcta a medianoche) | `serieRolling24_` | `el panel consolida...` (longitudes y valores > 0) | ✅ |
@@ -83,6 +83,10 @@ Cada requisito tiene su implementación y su evidencia. Las pruebas se ejecutan 
 | RF-29 | Triggers automáticos (5 min y diario 06:00) | `configurarTriggers_` | `la instalación crea...` (2 triggers) | ✅ |
 | RF-30 | Interfaz completa con 9 vistas, modales y gráficos | [index.html](../src/index.html) + `js*.html` | Barrido automatizado en navegador: 9/9 vistas, 0 errores JS | 🟢 |
 | RF-31 | Responsive (escritorio, tablet, móvil) | [styles.html](../src/styles.html) | Revisión visual en escritorio; móvil no validado a fondo | 🟡 |
+| RF-32 | Centro CCTV: cámaras, nodos y resumen por sitio | `apiCentroCCTV` en [17_ServicioCCTV.gs](../src/17_ServicioCCTV.gs) | `el centro CCTV consolida cámaras, nodos, alertas y accesos` | ✅ |
+| RF-33 | Eventos CCTV con revisión y resolución auditadas | `apiRevisarEventoCCTV`, `apiResolverEventoCCTV` | `las alertas CCTV se revisan y resuelven con auditoría` | ✅ |
+| RF-34 | Accesos de personas y vehículos del turno | Hoja `CCTV Accesos` + `apiCentroCCTV` | `el centro CCTV consolida cámaras...` | ✅ |
+| RF-35 | Mapa territorial Colombia / Antioquia / Girardota | [mapacctv.html](../src/mapacctv.html), `js4.html` | Revisión visual en navegador (vista Mapa) | 🟢 |
 
 ### 2.2 No funcionales y de control
 

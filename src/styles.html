@@ -302,4 +302,123 @@
     .topbar .chip-gestor{order:5}
     .topbar .live{display:none}
   }
+
+  /* ---------- centro de monitoreo CCTV ---------- */
+  .cctv-enlace{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);
+    border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px;
+  }
+  .cctv-enlace small{color:var(--muted);font-size:11px}
+
+  .cctv-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .cctv-tabs{display:inline-flex;gap:2px;background:var(--card);border:1px solid var(--border);border-radius:11px;padding:3px;flex-wrap:wrap}
+  .cctv-tabs button{
+    display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:var(--muted);
+    font-size:12px;font-weight:700;padding:7px 12px;border-radius:8px;cursor:pointer;transition:.15s;
+  }
+  .cctv-tabs button:hover{color:var(--text)}
+  .cctv-tabs button.activo{background:linear-gradient(135deg,rgba(0,212,255,.18),rgba(0,255,163,.08));color:var(--cyan);box-shadow:inset 0 0 0 1px rgba(0,212,255,.3)}
+  .cctv-tabs .cont{font-size:10px;font-weight:800;background:rgba(255,84,112,.14);color:var(--red);border:1px solid rgba(255,84,112,.3);border-radius:999px;padding:0 6px}
+  .cctv-sitio{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .cctv-sitio select{width:auto;min-width:200px;padding:7px 10px;font-size:12px;text-transform:none;letter-spacing:0}
+
+  .cctv-panel{margin-top:2px}
+  .cctv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:1080px){.cctv-grid{grid-template-columns:1fr}}
+  #cctvNodos,#cctvAlertasResumen,#cctvLog{max-height:268px;overflow:auto;padding-right:4px}
+
+  .cctv-donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .cctv-donut svg{width:132px;height:132px;flex:none}
+  .cctv-leyenda{display:flex;flex-direction:column;gap:7px;font-size:12px;flex:1;min-width:150px}
+  .cctv-leyenda .fila{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(36,48,73,.55);padding-bottom:6px}
+  .cctv-leyenda .fila:last-child{border-bottom:none;padding-bottom:0}
+  .cctv-leyenda .fila span{display:flex;align-items:center;gap:8px;color:var(--muted)}
+  .cctv-leyenda .fila b{font-size:13px}
+  .cctv-leyenda i{width:8px;height:8px;border-radius:2px;display:inline-block;flex:none}
+
+  .cctv-franjas{display:flex;align-items:flex-end;gap:3px;height:158px;padding-top:8px}
+  .cctv-franjas .f{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px}
+  .cctv-franjas .b{width:100%;min-height:2px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,var(--cyan),rgba(0,212,255,.12))}
+  .cctv-franjas .a{width:4px;height:4px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red)}
+  .cctv-franjas .h{font-size:9px;color:var(--muted);margin-top:2px}
+
+  .cctv-barras{display:flex;flex-direction:column;gap:12px;font-size:12px}
+  .cctv-barras .fila{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+  .cctv-barras .fila span{color:var(--muted)}
+  .cctv-barras .fila b{font-size:12.5px}
+  .cctv-barras .pista{grid-column:1/-1;height:6px;background:#0a1220;border-radius:999px;overflow:hidden}
+  .cctv-barras .pista i{display:block;height:100%;border-radius:999px}
+
+  .link-mini{background:none;border:none;color:var(--cyan);font-size:11px;font-weight:700;cursor:pointer;margin-left:auto;padding:0}
+  .link-mini:hover{text-decoration:underline}
+
+  /* muro de cámaras */
+  .muro{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:1100px){.muro{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:640px){.muro{grid-template-columns:1fr}}
+  .canal{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#0a1220}
+  .canal .video{
+    position:relative;aspect-ratio:16/9;overflow:hidden;
+    background:radial-gradient(120% 90% at 20% 0%,rgba(0,212,255,.16),transparent 55%),linear-gradient(160deg,#0d2035,#060c15 70%);
+  }
+  .canal .video::before{
+    content:'';position:absolute;inset:0;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
+      repeating-linear-gradient(90deg,rgba(0,212,255,.05) 0 1px,transparent 1px 34px);
+  }
+  .canal .video::after{
+    content:'';position:absolute;top:-30%;left:-45%;width:45%;height:170%;transform:rotate(14deg);
+    background:linear-gradient(90deg,transparent,rgba(0,212,255,.13),transparent);animation:barrido 7s linear infinite;
+  }
+  @keyframes barrido{0%{left:-45%}100%{left:120%}}
+  .canal .video .rec{position:absolute;top:8px;right:9px;display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:800;letter-spacing:1px;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:5px}
+  .canal .video .rec i{width:6px;height:6px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red);animation:pulso 1.6s infinite}
+  .canal .video .cam{position:absolute;left:9px;bottom:8px;font-size:10px;font-weight:800;color:#d8e6ff;text-shadow:0 1px 4px #000}
+  .canal .video .senal{position:absolute;right:9px;bottom:8px;font-size:9.5px;font-weight:800;color:var(--green)}
+  .canal .pie{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--border);font-size:11.5px}
+  .canal .pie b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .canal .pie small{margin-left:auto;color:var(--muted);font-size:10.5px;white-space:nowrap}
+  .canal.degradada .video .senal{color:var(--amber)}
+  .canal.offline .video{background:linear-gradient(160deg,#0a0f18,#05080e)}
+  .canal.offline .video::after{display:none}
+  .canal.offline .video .senal{color:var(--red)}
+  .canal.offline .video .rec i{background:#5a6478;box-shadow:none;animation:none}
+
+  /* filtros segmentados */
+  .filtros{display:inline-flex;gap:2px;flex-wrap:wrap;margin-left:auto;background:#0a1220;border:1px solid var(--border);border-radius:9px;padding:3px}
+  .filtros button{background:none;border:none;color:var(--muted);font-size:11px;font-weight:700;padding:5px 9px;border-radius:6px;cursor:pointer;transition:.15s}
+  .filtros button:hover{color:var(--text)}
+  .filtros button.activo{background:rgba(0,212,255,.14);color:var(--cyan)}
+
+  /* tablas del centro CCTV */
+  table.tabla-cctv{min-width:0}
+  table.tabla-cctv th,table.tabla-cctv td{padding:9px 10px;font-size:12px}
+  table.tabla-cctv .celda-titulo{white-space:nowrap}
+  table.tabla-cctv .celda-sub{white-space:normal}
+
+  /* mapa territorial */
+  .cctv-mapa-grid{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}
+  @media(max-width:1080px){.cctv-mapa-grid{grid-template-columns:1fr}}
+  .cctv-mapa{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:radial-gradient(circle at 50% 40%,#0a1a2b,#050a12 72%)}
+  .cctv-mapa svg{display:block;width:100%;height:auto}
+  .cctv-mapa .base{fill:rgba(0,212,255,.08);stroke:rgba(0,212,255,.7);stroke-width:2}
+  .cctv-mapa .sub{fill:rgba(0,255,163,.16);stroke:rgba(0,255,163,.7);stroke-width:1.4}
+  .cctv-mapa .malla{stroke:rgba(0,212,255,.08);stroke-width:1}
+  .cctv-mapa .marcador circle{fill:var(--cyan);filter:drop-shadow(0 0 6px var(--cyan))}
+  .cctv-mapa .marcador.activo circle{fill:var(--red);filter:drop-shadow(0 0 7px var(--red))}
+  .cctv-mapa .marcador text{fill:#c9d7ee;font-size:15px;font-weight:700}
+  .cctv-mapa .zona rect{fill:rgba(5,12,21,.82);stroke:rgba(0,212,255,.45)}
+  .cctv-mapa .zona text{fill:#bcd6f5;font-size:14px;font-weight:700}
+  .cctv-mapa .zona.ambar rect{stroke:rgba(255,184,0,.5)}
+  .cctv-mapa .zona.rojo rect{stroke:rgba(255,84,112,.55)}
+  .cctv-mapa .zona.ok rect{stroke:rgba(0,255,163,.5)}
+  .cctv-fuente{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.5}
+
+  /* chips de CCTV */
+  .chip.online,.chip.permitido{background:rgba(0,255,163,.12);color:var(--green);border:1px solid rgba(0,255,163,.3)}
+  .chip.degradada,.chip.en_revision{background:rgba(255,184,0,.12);color:var(--amber);border:1px solid rgba(255,184,0,.3)}
+  .chip.offline,.chip.denegado{background:rgba(255,84,112,.12);color:var(--red);border:1px solid rgba(255,84,112,.3)}
+  .chip.nueva{background:rgba(0,212,255,.12);color:var(--cyan);border:1px solid rgba(0,212,255,.3)}
+  .chip.ingreso{background:rgba(0,212,255,.12);color:var(--cyan);border:1px solid rgba(0,212,255,.3)}
+  .chip.salida{background:rgba(136,146,168,.14);color:#aab4c9;border:1px solid rgba(136,146,168,.3)}
 </style>

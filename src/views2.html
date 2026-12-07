@@ -63,25 +63,170 @@
   </div>
 </section>
 
-<!-- ============ SEGURIDAD ============ -->
+<!-- ============ SEGURIDAD / CENTRO CCTV ============ -->
 <section class="view" id="view-seguridad">
   <div class="view-head">
     <div>
-      <h1>Seguridad electrónica</h1>
-      <p>Estado de CCTV, control de acceso y alarmas de seguridad de todas las sedes.</p>
+      <h1>Centro de monitoreo CCTV</h1>
+      <p>Videovigilancia, control de acceso y salud de la red. Integrado con el DSS Pro.</p>
     </div>
+    <div class="cctv-enlace" id="cctvEnlace">
+      <span class="punto g"></span>
+      <b>Enlace estable</b>
+      <small><span id="cctvLatencia">12 ms</span> · <span id="cctvActualizado">—</span></small>
+    </div>
+  </div>
+
+  <div class="cctv-bar">
+    <div class="cctv-tabs" id="cctvTabs" role="tablist">
+      <button type="button" data-cctv-tab="resumen" class="activo">Resumen</button>
+      <button type="button" data-cctv-tab="camaras">Cámaras</button>
+      <button type="button" data-cctv-tab="mapa">Mapa</button>
+      <button type="button" data-cctv-tab="accesos">Accesos</button>
+      <button type="button" data-cctv-tab="alertas">Alertas <span class="cont" id="cctvContAlertas">0</span></button>
+    </div>
+    <label class="cctv-sitio">
+      <span>Sitio</span>
+      <select id="cctvSitio" class="selector"></select>
+    </label>
+    <button class="btn ghost mini" id="cctvRefrescar" type="button" title="Actualizar">↻</button>
   </div>
 
   <div class="kpis" id="seguridadKpis"></div>
 
-  <div class="grid-2">
-    <div class="card">
-      <div class="card-head"><h2>Alarmas de seguridad</h2><span class="pill-count" id="segAlarmasCount">0</span></div>
-      <div class="list" id="segAlarmas"></div>
+  <!-- ---------- resumen ---------- -->
+  <div class="cctv-panel" id="cctvPanel-resumen">
+    <div class="cctv-grid">
+      <div class="card">
+        <div class="card-head"><h2>Estado de cámaras</h2><span class="hint" id="cctvCamSub">—</span></div>
+        <div class="cctv-donut">
+          <div id="cctvDonut"></div>
+          <div class="cctv-leyenda" id="cctvLeyenda"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Salud del sistema</h2><span class="hint" id="cctvNodoSub">—</span></div>
+        <div class="list" id="cctvNodos"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Eventos por franja</h2><span class="hint">últimas 24 h</span></div>
+        <div class="cctv-franjas" id="cctvFranjas"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Accesos del turno</h2><span class="hint" id="cctvAccSub">—</span></div>
+        <div class="cctv-barras" id="cctvAccesosResumen"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Alertas recientes</h2><button type="button" class="link-mini" id="cctvVerAlertas">ver todas</button></div>
+        <div class="list" id="cctvAlertasResumen"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Registro del turno</h2><span class="hint" id="cctvLogSub">0 acciones</span></div>
+        <div class="list" id="cctvLog"></div>
+      </div>
     </div>
+  </div>
+
+  <!-- ---------- cámaras ---------- -->
+  <div class="cctv-panel hidden" id="cctvPanel-camaras">
     <div class="card">
-      <div class="card-head"><h2>Equipos de seguridad</h2></div>
-      <div class="list" id="segActivos"></div>
+      <div class="card-head"><h2>Muro en vivo</h2><span class="hint" id="cctvMuroSub">6 canales</span></div>
+      <div class="muro" id="cctvMuro"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-head">
+        <h2>Inventario de cámaras</h2>
+        <div class="filtros" id="cctvFiltroCamaras">
+          <button type="button" data-filtro="todas" class="activo">Todas</button>
+          <button type="button" data-filtro="online">Online</button>
+          <button type="button" data-filtro="degradada">Degradadas</button>
+          <button type="button" data-filtro="offline">Offline</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="tabla tabla-cctv">
+          <thead>
+            <tr>
+              <th>Canal</th><th>Cámara</th><th>Zona</th><th>Sede</th>
+              <th>Estado</th><th>Grabando</th><th>Uptime 30 d</th><th>Última señal</th>
+            </tr>
+          </thead>
+          <tbody id="cctvTablaCamaras"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- mapa ---------- -->
+  <div class="cctv-panel hidden" id="cctvPanel-mapa">
+    <div class="cctv-mapa-grid">
+      <div class="card">
+        <div class="card-head">
+          <h2>Territorio</h2>
+          <div class="filtros" id="cctvCapas">
+            <button type="button" data-capa="colombia" class="activo">Colombia</button>
+            <button type="button" data-capa="antioquia">Antioquia</button>
+            <button type="button" data-capa="girardota">Girardota</button>
+          </div>
+        </div>
+        <div class="cctv-mapa" id="cctvMapa"></div>
+        <p class="cctv-fuente" id="cctvMapaFuente"></p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Sitios monitoreados</h2><span class="hint" id="cctvMapaSitiosSub">—</span></div>
+        <div class="list" id="cctvSitiosMapa"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- accesos ---------- -->
+  <div class="cctv-panel hidden" id="cctvPanel-accesos">
+    <div class="card">
+      <div class="card-head">
+        <h2>Accesos y vehículos del turno</h2>
+        <div class="filtros" id="cctvFiltroAccesos">
+          <button type="button" data-filtro="todos" class="activo">Todos</button>
+          <button type="button" data-filtro="persona">Personas</button>
+          <button type="button" data-filtro="vehiculo">Vehículos</button>
+          <button type="button" data-filtro="denegado">Denegados</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="tabla tabla-cctv">
+          <thead>
+            <tr>
+              <th>Hora</th><th>Sede</th><th>Punto</th>
+              <th>Identificación</th><th>Nombre / empresa</th><th>Sentido</th><th>Resultado</th>
+            </tr>
+          </thead>
+          <tbody id="cctvTablaAccesos"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- alertas ---------- -->
+  <div class="cctv-panel hidden" id="cctvPanel-alertas">
+    <div class="card">
+      <div class="card-head">
+        <h2>Centro de alertas CCTV</h2>
+        <div class="filtros" id="cctvFiltroAlertas">
+          <button type="button" data-filtro="todas" class="activo">Todas</button>
+          <button type="button" data-filtro="nueva">Nuevas</button>
+          <button type="button" data-filtro="en_revision">En revisión</button>
+          <button type="button" data-filtro="resuelta">Resueltas</button>
+        </div>
+      </div>
+      <div class="list" id="cctvAlertasLista"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><h2>Alarmas de seguridad del HMI</h2><span class="pill-count" id="segAlarmasCount">0</span></div>
+      <div class="list" id="segAlarmas"></div>
     </div>
   </div>
 </section>

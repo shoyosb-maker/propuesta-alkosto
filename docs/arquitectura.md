@@ -100,6 +100,20 @@ módulos. Al construir:
 
 Restaurar vuelve a `Smart Documents` sin borrar carpetas (se conserva el histórico).
 
+### 3.8 CCTV (`17_ServicioCCTV.gs`)
+
+Centro de monitoreo de videovigilancia. `apiCentroCCTV` entrega, para el sitio elegido o
+el consolidado, el resumen del parque de cámaras (online/degradadas/offline, uptime),
+los nodos de infraestructura (DSS Pro, NVR, switch PoE, radar, base de datos), los
+eventos con su severidad y estado, los accesos de personas y vehículos de las últimas
+24 h y el histograma por franja. `apiRevisarEventoCCTV` y `apiResolverEventoCCTV`
+implementan `nueva → en_revision → resuelta` con registro en la bitácora.
+
+Datos en las hojas `CCTV Cámaras`, `CCTV Nodos`, `CCTV Eventos` y `CCTV Accesos`. La
+bodega de Girardota (`SIT-GIR`) es un sitio exclusivo de CCTV que no interviene en
+documentos, procesos ni KPIs. En producción, el servicio se conecta al DSS Pro
+(WebSocket/API) manteniendo la misma forma de respuesta: la interfaz no cambia.
+
 ## 4. Flujo de un evento
 
 ```

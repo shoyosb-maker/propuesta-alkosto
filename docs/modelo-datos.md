@@ -1,6 +1,6 @@
 # Modelo de datos
 
-Base de datos: una hoja de cálculo con 10 pestañas. La primera fila es el encabezado y
+Base de datos: una hoja de cálculo con 14 pestañas. La primera fila es el encabezado y
 cada fila es un registro. Las fechas se guardan como texto ISO.
 
 ## Sedes
@@ -130,6 +130,69 @@ vencidos de tipo `contrato`, `sst` y `fiscal`.
 Deduplicación: no se crea otra alarma si ya existe una no resuelta con la misma
 `categoria + sedeId + activoId`.
 
+## CCTV Cámaras
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | `CAM-0001` |
+| `sedeId` | texto | Sede o `SIT-GIR` (bodega de Girardota, solo CCTV) |
+| `canal` | número | Canal dentro del NVR |
+| `codigo` | texto | Etiqueta de pantalla (`CAM-014`, `ACC-MUELLE-03`) |
+| `nombre` | texto | Ubicación de la cámara |
+| `zona` | texto | Zona operativa (muelle, bodega, perímetro…) |
+| `modelo` | texto | Referencia del equipo |
+| `resolucion` | texto | `1080p`, `4 MP` |
+| `ip` | texto | Dirección en la red de videovigilancia |
+| `estado` | catálogo | `online`, `degradada`, `offline` |
+| `grabando` | bool | Grabación activa en el NVR |
+| `uptime` | número | Disponibilidad de los últimos 30 días (%) |
+| `bitrateMbps` | número | Bitrate actual del canal |
+| `ultimaSenal` | datetime | Última señal recibida |
+
+## CCTV Nodos
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | `NOD-0001` |
+| `sedeId` | texto | Sede o `SIT-GIR` |
+| `nombre` | texto | Nombre del nodo |
+| `tipo` | catálogo | `dss`, `nvr`, `switch`, `radar`, `bd` |
+| `estado` | catálogo | `ok`, `alerta`, `critico` |
+| `detalle` | texto | Lectura legible (`Disco 78% · quedan 2 días`) |
+| `metrica` / `valor` | texto / número | Métrica y valor asociados |
+| `actualizadoEn` | datetime | ISO |
+
+## CCTV Eventos
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | `CEV-0001` |
+| `timestamp` | datetime | ISO local |
+| `sedeId` | texto | Sede o `SIT-GIR` |
+| `camaraId` | texto | Cámara que originó el evento |
+| `tipo` | catálogo | `acceso_denegado`, `merodeo`, `zona_restringida`, `velocidad_anomala`, `perdida_video`, `cruce_linea`, `sabotaje` |
+| `severidad` | catálogo | `critica`, `media` |
+| `mensaje` | texto | Descripción |
+| `estado` | catálogo | `nueva` → `en_revision` → `resuelta` |
+| `reconocidaEn` / `reconocidaPor` | datetime / texto | Trazabilidad de la revisión |
+| `resueltaEn` / `resueltaPor` | datetime / texto | Trazabilidad del cierre |
+
+## CCTV Accesos
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | `ACE-0001` |
+| `timestamp` | datetime | ISO local |
+| `sedeId` | texto | Sede o `SIT-GIR` |
+| `punto` | texto | Muelle, portería, parqueadero… |
+| `tipo` | catálogo | `persona`, `vehiculo` |
+| `identificacion` | texto | Documento o placa |
+| `nombre` | texto | Persona o empresa |
+| `empresa` | texto | Empresa asociada |
+| `sentido` | catálogo | `ingreso`, `salida` |
+| `resultado` | catálogo | `permitido`, `denegado` |
+| `detalle` | texto | Cargo o tipo de vehículo |
+
 ## Lecturas
 
 | Campo | Tipo | Descripción |
@@ -179,4 +242,6 @@ Retención: 45 días (`podarLecturas_`). La serie del HMI agrega por hora (≤ 4
 | Alerta de energía | `valor / líneaBase ≥ umbral_energia_factor` |
 | SLA restante | `slaHoras - horasTranscurridas` |
 | Disponibilidad | Promedio de `Activos.disponibilidad` |
+| Uptime CCTV | Promedio de `CCTV Cámaras.uptime` del sitio |
+| Personal en sitio | `Σ ingresos permitidos − Σ salidas permitidas` (personas, 24 h) |
 | Expediente completo | Proveedores con contrato + SST + fiscal vigentes / total activos |

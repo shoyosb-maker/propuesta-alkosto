@@ -20,7 +20,7 @@ carpetas reales en Drive y alimenta todas las vistas del HMI.
 | Procesos: aprobación/rechazo con efectos sobre documentos, proveedores y activos | ✅ |
 | Activos: disponibilidad, criticidad y órdenes de mantenimiento | ✅ |
 | Energía: telemetría, línea base y detección de anomalías | ✅ |
-| Seguridad electrónica: CCTV/control de acceso y alarmas | ✅ |
+| Centro de monitoreo CCTV: cámaras, nodos, alertas, accesos y mapa territorial | ✅ |
 | Asistente IA determinista sobre datos reales (LLM opcional) | ✅ |
 | Gestor documental propio: configuración persistente + estructura en Drive | ✅ |
 | Ingesta REST de dispositivos + simulador cada 5 minutos | ✅ |
@@ -28,7 +28,9 @@ carpetas reales en Drive y alimenta todas las vistas del HMI.
 | OCR de archivos | ⚙️ opcional (`ocr_activo=true` + servicio avanzado Drive) |
 
 Datos de arranque: 4 sedes, 12 proveedores, 16 activos, 35 documentos, 7 procesos,
-5 alarmas y 72 h de telemetría. Se generan una sola vez en la instalación.
+5 alarmas, 72 h de telemetría y el inventario CCTV (120 cámaras, 15 nodos, 11 eventos y
+485 accesos de las últimas 24 h, incluida la bodega de Girardota). Se generan una sola vez
+en la instalación.
 
 ---
 
@@ -38,18 +40,19 @@ Datos de arranque: 4 sedes, 12 proveedores, 16 activos, 35 documentos, 7 proceso
 ┌──────────────────────────────────────────────────────────────┐
 │ HMI Web App (HtmlService)                                    │
 │ Panel · Documentos · Procesos · Activos · Energía ·          │
-│ Seguridad · Asistente · Gestor documental · Bitácora         │
+│ CCTV · Asistente · Gestor documental · Bitácora              │
 └───────────────▲──────────────────────────────────────────────┘
                 │ google.script.run (JSON)
 ┌───────────────┴──────────────────────────────────────────────┐
 │ Servicios (src/*.gs)                                         │
 │ 06 Panel · 07 Documentos · 08 Procesos · 09 Activos          │
 │ 10 Alarmas · 11 Asistente · 12 Gestor · 16 Bitácora          │
+│ 17 CCTV (cámaras, nodos, eventos, accesos)                   │
 └───────┬───────────────┬───────────────────┬──────────────────┘
         │               │                   │
 ┌───────▼──────┐ ┌──────▼───────┐ ┌─────────▼─────────────┐
 │ Google Sheets│ │ Drive (files)│ │ Triggers / Ingesta     │
-│ 10 hojas     │ │ Documentos   │ │ 5 min · diario · POST  │
+│ 14 hojas     │ │ Documentos   │ │ 5 min · diario · POST  │
 └──────────────┘ └──────────────┘ └───────────────────────┘
 ```
 
@@ -73,10 +76,12 @@ propuesta Alkosto/
 │   ├── 13_Simulador.gs         # Simulación y recálculo diario
 │   ├── 14_Api.gs               # doGet/doPost + API JSON
 │   ├── 15_WebApp.gs            # Render de la interfaz
+│   ├── 17_ServicioCCTV.gs      # Centro de monitoreo CCTV
 │   ├── index.html              # Shell de la aplicación
 │   ├── styles.html             # Hoja de estilos
 │   ├── views1..3.html          # Markup de las 9 vistas y modales
-│   └── jscore.html, js1..3.html # Cliente: API, router, vistas
+│   ├── mapacctv.html           # Capas del mapa (Colombia/Antioquia/Girardota)
+│   └── jscore.html, js1..4.html # Cliente: API, router, vistas, CCTV
 ├── dev/
 │   ├── runtime.js              # Emulación local de Apps Script
 │   ├── preview.js              # Servidor de previsualización
@@ -209,6 +214,27 @@ el backend ni la interfaz. Ver `docs/escalamiento.md`.
 | Activos | `/exec?recurso=api&datos=activos` |
 | Alarmas | `/exec?recurso=api&datos=alarmas` |
 | Serie de energía | `/exec?recurso=api&datos=serie&horas=72` |
+
+### 6.5 CCTV (DSS Pro)
+
+La vista **Seguridad** es un centro de monitoreo CCTV con cinco pestañas:
+
+- **Resumen**: estado del parque de cámaras (online / degradadas / offline), uptime 30 días,
+  salud de nodos (DSS Pro, NVR, switch PoE, radar perimetral, base de datos), histograma de
+  eventos por franja, accesos del turno y registro de acciones.
+- **Cámaras**: muro de seis canales en vivo (simulados) e inventario completo con filtros.
+- **Mapa**: capas Colombia → Antioquia → Girardota con el sitio activo resaltado.
+- **Accesos**: personas y vehículos del turno con sentido y resultado.
+- **Alertas**: eventos CCTV (`nueva` → `en_revision` → `resuelta`) con Revisar/Resolver
+  registrados en la bitácora, más las alarmas de seguridad del HMI.
+
+Cubre las cuatro sedes y la bodega de Girardota (`SIT-GIR`), que existe solo para CCTV y
+no altera documentos ni KPIs del resto del HMI.
+
+Los datos viven en las hojas `CCTV Cámaras`, `CCTV Nodos`, `CCTV Eventos` y `CCTV Accesos`
+(ver `docs/modelo-datos.md`). En producción esta capa se alimenta del DSS Pro por
+WebSocket/API: se reemplaza la lectura de hojas por el conector y se conserva la forma de
+`apiCentroCCTV`, de modo que la interfaz no cambia.
 
 ---
 

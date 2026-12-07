@@ -1,3 +1,3 @@
-# index.html se genera con `npm run build:demo`; conviene mantenerlo en LF
-# para que el demo no cambie por la conversión de fin de línea de Git.
-index.html text eol=lf
+# El index.html de la raíz se genera con `npm run build:demo`; conviene
+# mantenerlo en LF para que el demo no cambie por la conversión de fin de línea.
+/index.html text eol=lf
