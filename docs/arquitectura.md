@@ -114,6 +114,14 @@ bodega de Girardota (`SIT-GIR`) es un sitio exclusivo de CCTV que no interviene 
 documentos, procesos ni KPIs. En producción, el servicio se conecta al DSS Pro
 (WebSocket/API) manteniendo la misma forma de respuesta: la interfaz no cambia.
 
+La pestaña **Planta 3D** reutiliza los gemelos digitales del modelo CCTV (`plant3d.html` e
+`interior3d.html`): escenas procedurales con WebGL que muestran la planta, los muelles, el
+perímetro, la flota de vehículos, las dos plantas del interior y el personal en recorrido con
+sus anomalías. three.js y los addons (OrbitControls, EffectComposer, RenderPass,
+UnrealBloomPass) se empaquetan en `src/vendor-three.html` con `dev/build-three.js`, de modo
+que el HMI no depende de un CDN. Las escenas se inicializan al abrir la pestaña y se pausan
+al salir.
+
 ## 4. Flujo de un evento
 
 ```

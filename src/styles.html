@@ -414,6 +414,62 @@
   .cctv-mapa .zona.ok rect{stroke:rgba(0,255,163,.5)}
   .cctv-fuente{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.5}
 
+  /* gemelo digital 3D */
+  .escena3d{
+    position:relative;height:540px;border:1px solid var(--border);border-radius:12px;overflow:hidden;
+    background:radial-gradient(60% 55% at 50% 42%,rgba(0,212,255,.10),transparent 72%),linear-gradient(180deg,#061019,#040a12);
+  }
+  @media(max-width:900px){.escena3d{height:420px}}
+  .para3d{position:absolute;inset:0;z-index:1;cursor:grab}
+  .para3d:active{cursor:grabbing}
+  .para3d canvas{display:block;width:100%;height:100%}
+  .para3d.oculto{display:none}
+  .escena3d-hud{
+    position:absolute;right:12px;top:12px;z-index:4;display:flex;gap:14px;flex-wrap:wrap;align-items:center;
+    background:rgba(6,14,22,.72);border:1px solid var(--border);border-radius:10px;padding:7px 11px;
+    font-size:11px;color:var(--muted);
+  }
+  .escena3d-hud b{color:var(--text)}
+  .escena3d-pills{position:absolute;left:12px;bottom:12px;z-index:4;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .escena3d-pills.oculto{display:none}
+  .escena3d-pills .sep{width:1px;height:18px;background:var(--border);margin:0 4px}
+  .escena3d-pills button{
+    background:rgba(10,18,32,.82);border:1px solid var(--border);color:var(--muted);
+    font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;
+    padding:6px 10px;border-radius:999px;cursor:pointer;transition:.15s;
+  }
+  .escena3d-pills button:hover{color:var(--text);border-color:rgba(0,212,255,.45)}
+  .escena3d-pills button.on{background:rgba(0,212,255,.2);border-color:rgba(0,212,255,.6);color:#eafcff}
+  .escena3d-aviso{
+    position:absolute;inset:0;z-index:5;display:grid;place-items:center;text-align:center;padding:24px;
+    background:rgba(4,10,18,.92);color:var(--muted);font-size:12.5px;line-height:1.6;
+  }
+  .escena3d-aviso[hidden]{display:none}
+  .lbl3d{
+    position:absolute;z-index:3;pointer-events:none;white-space:nowrap;transform:translate(-50%,-140%);
+    font-size:9px;letter-spacing:2px;text-transform:uppercase;padding:2px 7px;
+    background:rgba(4,14,24,.78);border:1px solid currentColor;box-shadow:0 0 14px rgba(0,0,0,.5);
+    transition:opacity .3s;
+  }
+  .lbl3d.plate-lbl{
+    color:#ffd76e;font-size:8.5px;letter-spacing:2px;padding:1px 6px;border-radius:3px;
+    background:rgba(12,9,3,.82);border-color:rgba(255,201,60,.55);
+  }
+  .lbl3d.agent-lbl{
+    font-size:8px;letter-spacing:.3px;text-transform:none;padding:0;background:none;border:0;
+    box-shadow:none;transform:translate(-50%,-165%);color:#e8f7ff;font-weight:600;
+    text-shadow:0 1px 3px #000,0 0 8px rgba(2,10,18,.95);
+  }
+  .lbl3d.agent-lbl.bad{color:#ffd3e6;text-shadow:0 1px 3px #000,0 0 10px rgba(255,61,154,.9)}
+  .lbl3d.alert-lbl{
+    z-index:5;color:#ff3d9a!important;border-color:rgba(255,61,154,.75);
+    background:rgba(24,4,14,.85);letter-spacing:1.6px;
+  }
+  .escena3d .lbl3d{font-size:8px;letter-spacing:1.2px;padding:1px 5px}
+  .escena3d .lbl3d.plate-lbl{font-size:7.5px;letter-spacing:1.2px}
+  .escena3d .lbl3d.agent-lbl{font-size:7px;letter-spacing:0;opacity:.92}
+  .escena3d .lbl3d.alert-lbl{font-size:7.5px;letter-spacing:.6px;padding:1px 5px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+
   /* chips de CCTV */
   .chip.online,.chip.permitido{background:rgba(0,255,163,.12);color:var(--green);border:1px solid rgba(0,255,163,.3)}
   .chip.degradada,.chip.en_revision{background:rgba(255,184,0,.12);color:var(--amber);border:1px solid rgba(255,184,0,.3)}

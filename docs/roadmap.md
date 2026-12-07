@@ -87,6 +87,7 @@ Cada requisito tiene su implementación y su evidencia. Las pruebas se ejecutan 
 | RF-33 | Eventos CCTV con revisión y resolución auditadas | `apiRevisarEventoCCTV`, `apiResolverEventoCCTV` | `las alertas CCTV se revisan y resuelven con auditoría` | ✅ |
 | RF-34 | Accesos de personas y vehículos del turno | Hoja `CCTV Accesos` + `apiCentroCCTV` | `el centro CCTV consolida cámaras...` | ✅ |
 | RF-35 | Mapa territorial Colombia / Antioquia / Girardota | [mapacctv.html](../src/mapacctv.html), `js4.html` | Revisión visual en navegador (vista Mapa) | 🟢 |
+| RF-36 | Gemelo digital 3D (planta e interior) sin CDN | [plant3d.html](../src/plant3d.html), [interior3d.html](../src/interior3d.html), [vendor-three.html](../src/vendor-three.html) | Revisión visual en navegador (pestaña Planta 3D) | 🟢 |
 
 ### 2.2 No funcionales y de control
 

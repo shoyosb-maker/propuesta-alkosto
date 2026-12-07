@@ -14,6 +14,8 @@ var CCTV = {
   capa: 'colombia'
 };
 
+var CCTV3D = { modo: 'plant', interiorListo: false };
+
 var CCTV_TEXTO = {
   camara: { online: 'Online', degradada: 'Degradada', offline: 'Offline' },
   evento: { nueva: 'Nueva', en_revision: 'En revisión', resuelta: 'Resuelta' },
@@ -51,6 +53,7 @@ async function renderSeguridad() {
   pintarAccesosCCTV_();
   pintarAlertasCCTV_();
   pintarAlarmasHMI_();
+  actualizarHud3D_();
   aplicarTabCCTV_();
 }
 
@@ -113,10 +116,25 @@ function enlazarCCTV_() {
     pintarMapaCCTV_();
   });
 
+  $('#cctv3dModo').addEventListener('click', function (evento) {
+    var boton = evento.target.closest('[data-modo3d]');
+    if (!boton) return;
+    CCTV3D.modo = boton.getAttribute('data-modo3d');
+    $$('#cctv3dModo button').forEach(function (b) { b.classList.toggle('activo', b === boton); });
+    activarEscena3D_();
+  });
+
   $('#view-seguridad').addEventListener('click', function (evento) {
     var boton = evento.target.closest('[data-cctv-accion]');
     if (!boton) return;
     accionEventoCCTV_(boton.getAttribute('data-cctv-accion'), boton.getAttribute('data-id'), boton);
+  });
+
+  // Al salir de Seguridad se pausan las escenas 3D (no se dibuja fuera de pantalla).
+  $$('#nav button').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      if (boton.getAttribute('data-view') !== 'seguridad') desactivarEscena3D_();
+    });
   });
 
   $('#segAlarmas').addEventListener('click', async function (evento) {
@@ -140,10 +158,59 @@ function aplicarTabCCTV_() {
   $$('#cctvTabs [data-cctv-tab]').forEach(function (b) {
     b.classList.toggle('activo', b.getAttribute('data-cctv-tab') === CCTV.tab);
   });
-  ['resumen', 'camaras', 'mapa', 'accesos', 'alertas'].forEach(function (tab) {
+  ['resumen', 'camaras', 'mapa', 'planta', 'accesos', 'alertas'].forEach(function (tab) {
     var panel = document.getElementById('cctvPanel-' + tab);
     if (panel) panel.classList.toggle('hidden', tab !== CCTV.tab);
   });
+  if (CCTV.tab === 'planta') activarEscena3D_();
+  else desactivarEscena3D_();
+}
+
+function desactivarEscena3D_() {
+  if (window.PlantScene) window.PlantScene.setActive(false);
+  if (window.InteriorScene) window.InteriorScene.setActive(false);
+}
+
+function activarEscena3D_() {
+  var planta = document.getElementById('cctv3dPlant');
+  var interior = document.getElementById('cctv3dInterior');
+  if (!planta || !interior) return;
+
+  var esPlanta = CCTV3D.modo !== 'interior';
+  planta.classList.toggle('oculto', !esPlanta);
+  interior.classList.toggle('oculto', esPlanta);
+  var pillsPlanta = document.getElementById('cctv3dPillsPlant');
+  var pillsInterior = document.getElementById('cctv3dPillsInterior');
+  if (pillsPlanta) pillsPlanta.classList.toggle('oculto', !esPlanta);
+  if (pillsInterior) pillsInterior.classList.toggle('oculto', esPlanta);
+
+  // Las escenas se inicializan la primera vez que la pestaña queda visible.
+  try { window.dispatchEvent(new Event('cctv3d-listo')); } catch (error) { /* sin soporte */ }
+
+  if (esPlanta) {
+    if (window.PlantScene) window.PlantScene.setActive(true);
+    if (window.InteriorScene) window.InteriorScene.setActive(false);
+  } else {
+    if (window.InteriorScene) {
+      window.InteriorScene.setActive(true);
+      if (!CCTV3D.interiorListo) {
+        CCTV3D.interiorListo = true;
+        // El encuadre cenital del modelo original es muy denso en un panel pequeño.
+        window.InteriorScene.focus('bodega');
+      }
+    }
+    if (window.PlantScene) window.PlantScene.setActive(false);
+  }
+
+  try { window.dispatchEvent(new Event('layout-resize')); } catch (error) { /* sin soporte */ }
+}
+
+function actualizarHud3D_() {
+  if (!CCTV.datos) return;
+  var turno = document.getElementById('cctv3dTurno');
+  var canales = document.getElementById('cctv3dCanales');
+  if (turno) turno.textContent = CCTV.datos.turno;
+  if (canales) canales.textContent = CCTV.datos.resumen.online + '/' + CCTV.datos.resumen.camaras;
 }
 
 async function accionEventoCCTV_(accion, id, boton) {

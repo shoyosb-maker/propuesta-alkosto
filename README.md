@@ -81,11 +81,16 @@ propuesta Alkosto/
 │   ├── styles.html             # Hoja de estilos
 │   ├── views1..3.html          # Markup de las 9 vistas y modales
 │   ├── mapacctv.html           # Capas del mapa (Colombia/Antioquia/Girardota)
+│   ├── vendor-three.html       # three.js + addons empaquetados (generado)
+│   ├── plant3d.html            # Gemelo digital: planta, muelle y perímetro
+│   ├── interior3d.html         # Gemelo digital: interior de dos plantas
 │   └── jscore.html, js1..4.html # Cliente: API, router, vistas, CCTV
 ├── dev/
 │   ├── runtime.js              # Emulación local de Apps Script
 │   ├── preview.js              # Servidor de previsualización
-│   └── build-demo.js           # Genera el index.html autónomo
+│   ├── build-demo.js           # Genera el index.html autónomo
+│   ├── build-three.js          # Empaqueta three.js en src/vendor-three.html
+│   └── three-entry.js          # Entrada del paquete de three.js
 ├── index.html                  # Demo autónomo (generado, no editar)
 ├── tests/hmi.test.js           # Pruebas de backend sobre el runtime
 ├── scripts/check.js            # Verificación estática
@@ -224,6 +229,10 @@ La vista **Seguridad** es un centro de monitoreo CCTV con cinco pestañas:
   eventos por franja, accesos del turno y registro de acciones.
 - **Cámaras**: muro de seis canales en vivo (simulados) e inventario completo con filtros.
 - **Mapa**: capas Colombia → Antioquia → Girardota con el sitio activo resaltado.
+- **Planta 3D**: gemelo digital de la bodega (planta, muelle y perímetro, con flota de
+  vehículos) y del interior (dos plantas, personal en recorrido y anomalías). Órbita con el
+  ratón, zoom con la rueda y encuadres rápidos (planta/muelle/perímetro, radar/bodega/muelle,
+  piso 1 / piso 2). three.js viaja empaquetado en el repositorio, sin CDN.
 - **Accesos**: personas y vehículos del turno con sentido y resultado.
 - **Alertas**: eventos CCTV (`nueva` → `en_revision` → `resuelta`) con Revisar/Resolver
   registrados en la bitácora, más las alarmas de seguridad del HMI.
@@ -235,6 +244,12 @@ Los datos viven en las hojas `CCTV Cámaras`, `CCTV Nodos`, `CCTV Eventos` y `CC
 (ver `docs/modelo-datos.md`). En producción esta capa se alimenta del DSS Pro por
 WebSocket/API: se reemplaza la lectura de hojas por el conector y se conserva la forma de
 `apiCentroCCTV`, de modo que la interfaz no cambia.
+
+La pestaña **Planta 3D** reutiliza los gemelos digitales del modelo CCTV: `plant3d.html`
+(planta, muelles, perímetro y flota) e `interior3d.html` (dos plantas, recorridos y anomalías).
+Ambos se portaron sin CDN: `src/vendor-three.html` contiene three.js r169 + OrbitControls +
+EffectComposer + UnrealBloomPass empaquetados con `node dev/build-three.js` (MIT). Las escenas
+se inicializan al abrir la pestaña y se pausan al salir, para no gastar GPU.
 
 ---
 

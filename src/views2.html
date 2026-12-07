@@ -82,6 +82,7 @@
       <button type="button" data-cctv-tab="resumen" class="activo">Resumen</button>
       <button type="button" data-cctv-tab="camaras">Cámaras</button>
       <button type="button" data-cctv-tab="mapa">Mapa</button>
+      <button type="button" data-cctv-tab="planta">Planta 3D</button>
       <button type="button" data-cctv-tab="accesos">Accesos</button>
       <button type="button" data-cctv-tab="alertas">Alertas <span class="cont" id="cctvContAlertas">0</span></button>
     </div>
@@ -181,6 +182,52 @@
         <div class="card-head"><h2>Sitios monitoreados</h2><span class="hint" id="cctvMapaSitiosSub">—</span></div>
         <div class="list" id="cctvSitiosMapa"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- ---------- gemelo digital 3D ---------- -->
+  <div class="cctv-panel hidden" id="cctvPanel-planta">
+    <div class="card">
+      <div class="card-head">
+        <h2>Gemelo digital · Bodega Fundaserinco (Girardota)</h2>
+        <div class="filtros" id="cctv3dModo">
+          <button type="button" data-modo3d="plant" class="activo">Planta</button>
+          <button type="button" data-modo3d="interior">Interior</button>
+        </div>
+      </div>
+      <div class="escena3d" id="cctv3dEscena">
+        <div class="para3d" id="cctv3dPlant"><div id="gl-plant"></div></div>
+        <div class="para3d oculto" id="cctv3dInterior"><div id="gl-interior"></div></div>
+
+        <div class="escena3d-hud">
+          <span><i class="punto g"></i> <b>Enlace estable</b></span>
+          <span>latencia <b>12 ms</b></span>
+          <span>turno <b id="cctv3dTurno">día</b></span>
+          <span>canales <b id="cctv3dCanales">—</b></span>
+        </div>
+
+        <div class="escena3d-pills" id="cctv3dPillsPlant">
+          <button type="button" data-pview="planta" class="on">01 · Planta</button>
+          <button type="button" data-pview="muelle">02 · Muelle</button>
+          <button type="button" data-pview="perimetro">03 · Perímetro</button>
+        </div>
+
+        <div class="escena3d-pills oculto" id="cctv3dPillsInterior">
+          <button type="button" data-iview="radar">01 · Radar</button>
+          <button type="button" data-iview="bodega" class="on">02 · Bodega</button>
+          <button type="button" data-iview="muelle">03 · Muelle</button>
+          <span class="sep"></span>
+          <button type="button" data-floor="both" class="on">Ambos</button>
+          <button type="button" data-floor="1">Piso 1</button>
+          <button type="button" data-floor="2">Piso 2</button>
+        </div>
+
+        <div class="escena3d-aviso" id="cctv3dAviso" hidden></div>
+      </div>
+      <p class="cctv-fuente">
+        Gemelo digital procedural de la bodega: arrastra para orbitar y usa la rueda para acercar.
+        Los recorridos del personal y la flota son simulados.
+      </p>
     </div>
   </div>
 
