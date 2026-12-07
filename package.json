@@ -5,9 +5,10 @@
   "description": "HMI unificado FUNDASERINCO x ALKOSTO 2027 (Google Apps Script)",
   "scripts": {
     "preview": "node dev/preview.js",
+    "build:demo": "node dev/build-demo.js",
     "check": "node scripts/check.js",
     "test": "node --test tests/hmi.test.js",
-    "verify": "npm run check && npm test",
+    "verify": "npm run check && node dev/build-demo.js --check && npm test",
     "push": "clasp push",
     "deploy": "clasp deploy -d \"HMI FUNDASERINCO\""
   },

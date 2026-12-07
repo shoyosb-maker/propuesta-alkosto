@@ -1,19 +1,27 @@
 /**
- * Runtime local que emula las APIs de Apps Script usadas por el HMI
+ * Runtime que emula las APIs de Apps Script usadas por el HMI
  * (SpreadsheetApp, DriveApp, PropertiesService, LockService, Utilities, etc.)
  * para poder ejecutar el backend real sin una cuenta de Google.
+ *
+ * Funciona en dos entornos:
+ *   - Node (tests y `npm run preview`): lee src/*.gs del disco.
+ *   - Navegador (demo sin servidor): recibe el código ya empaquetado en
+ *     `opciones.codigo` y queda expuesto como `window.HmiRuntime`.
  *
  * Uso:
  *   const entorno = crearEntorno();
  *   const resultado = entorno.ejecutar('apiBootstrap');
  */
 
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-const crypto = require('crypto');
+const enNodo = typeof module !== 'undefined' && typeof module.exports === 'object'
+  && typeof require === 'function';
 
-const DIR_SRC = path.join(__dirname, '..', 'src');
+const fs = enNodo ? require('fs') : null;
+const path = enNodo ? require('path') : null;
+const vm = enNodo ? require('vm') : null;
+const crypto = enNodo ? require('crypto') : null;
+
+const DIR_SRC = path ? path.join(__dirname, '..', 'src') : null;
 const ZONA = 'America/Bogota';
 
 /* ------------------------------------------------------------------ */
@@ -45,6 +53,56 @@ function formatearFecha(fecha, tz, patron) {
     .replace(/mm/g, p.mm)
     .replace(/ss/g, p.ss)
     .replace(/H/g, String(Number(p.HH)));
+}
+
+/* ------------------------------------------------------------------ */
+/* bytes, base64 y uuid (compatibles con navegador)                    */
+/* ------------------------------------------------------------------ */
+
+const BufferNodo = typeof Buffer !== 'undefined' ? Buffer : null;
+const TextEncoderNavegador = typeof TextEncoder !== 'undefined' ? TextEncoder : null;
+
+function crearBytes(datos) {
+  if (datos === undefined || datos === null) {
+    return BufferNodo ? BufferNodo.alloc(0) : new Uint8Array(0);
+  }
+  if (BufferNodo) return BufferNodo.from(datos);
+  if (datos instanceof Uint8Array) return datos.slice();
+  if (datos instanceof ArrayBuffer) return new Uint8Array(datos);
+  return TextEncoderNavegador ? new TextEncoderNavegador().encode(String(datos)) : new Uint8Array(0);
+}
+
+function decodificarBase64(texto) {
+  const limpio = String(texto === undefined || texto === null ? '' : texto).replace(/\s+/g, '');
+  if (BufferNodo) return BufferNodo.from(limpio, 'base64');
+  const binario = atob(limpio);
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+  return bytes;
+}
+
+function codificarBase64(datos) {
+  const bytes = crearBytes(datos);
+  if (BufferNodo) return BufferNodo.from(bytes).toString('base64');
+  let binario = '';
+  for (let i = 0; i < bytes.length; i++) binario += String.fromCharCode(bytes[i]);
+  return btoa(binario);
+}
+
+function nuevoUuid() {
+  const cripto = crypto || (typeof globalThis !== 'undefined' ? globalThis.crypto : null);
+  if (cripto && typeof cripto.randomUUID === 'function') return cripto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (cripto && typeof cripto.getRandomValues === 'function') {
+    cripto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.prototype.map.call(bytes, (b) => ('0' + b.toString(16)).slice(-2)).join('');
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' +
+    hex.slice(16, 20) + '-' + hex.slice(20);
 }
 
 /* ------------------------------------------------------------------ */
@@ -248,6 +306,50 @@ class ArchivoDrive {
 /* entorno                                                             */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* compilación del backend                                             */
+/* ------------------------------------------------------------------ */
+
+function leerBackendDesdeDisco() {
+  if (!fs) {
+    throw new Error('Falta el código del backend: usa crearEntorno({ codigo }) en el navegador');
+  }
+  return fs.readdirSync(DIR_SRC)
+    .filter((f) => f.endsWith('.gs'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(DIR_SRC, f), 'utf8'))
+    .join('\n\n');
+}
+
+function nombresDeFunciones(codigo) {
+  const encontrados = new Set();
+  const patron = /^[ \t]*function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/gm;
+  let m;
+  while ((m = patron.exec(codigo)) !== null) encontrados.add(m[1]);
+  return Array.from(encontrados);
+}
+
+/**
+ * En Node se usa `vm` para aislar el código, igual que hace Apps Script.
+ * En el navegador (demo sin servidor) se compila con `new Function` y se
+ * devuelve un mapa con las funciones de nivel superior del backend.
+ */
+function compilarBackend(codigo, sandbox) {
+  if (vm) {
+    const contexto = vm.createContext(sandbox);
+    vm.runInContext(codigo, contexto, { filename: 'apps-script-bundle.gs' });
+    return contexto;
+  }
+  const claves = Object.keys(sandbox);
+  const fuente = codigo + '\nreturn {' +
+    nombresDeFunciones(codigo)
+      .map((nombre) => nombre + ': typeof ' + nombre + " === 'function' ? " + nombre + ' : undefined')
+      .join(',\n') +
+    '\n};';
+  const fabrica = new Function(claves.join(', '), fuente);
+  return fabrica.apply(null, claves.map((clave) => sandbox[clave]));
+}
+
 function crearEntorno(opciones) {
   const opcionesEntorno = opciones || {};
   const libros = new Map();
@@ -323,11 +425,11 @@ function crearEntorno(opciones) {
 
   const Utilities = {
     formatDate: formatearFecha,
-    getUuid: () => crypto.randomUUID(),
-    base64Decode: (texto) => Buffer.from(String(texto), 'base64'),
-    base64Encode: (datos) => Buffer.from(datos).toString('base64'),
+    getUuid: () => nuevoUuid(),
+    base64Decode: (texto) => decodificarBase64(texto),
+    base64Encode: (datos) => codificarBase64(datos),
     newBlob(datos, tipo, nombre) {
-      const bytes = datos ? Buffer.from(datos) : Buffer.alloc(0);
+      const bytes = crearBytes(datos);
       return {
         bytes,
         nombre: nombre || 'archivo',
@@ -424,7 +526,6 @@ function crearEntorno(opciones) {
     Math,
     JSON,
     Intl,
-    Buffer,
     setTimeout,
     clearTimeout,
     __registrarCarpeta: (c) => registro.carpeta(c),
@@ -437,16 +538,8 @@ function crearEntorno(opciones) {
     __raiz: raiz
   };
 
-  const contexto = vm.createContext(sandbox);
-
-  const archivosGs = fs.readdirSync(DIR_SRC)
-    .filter((f) => f.endsWith('.gs'))
-    .sort();
-  const codigo = archivosGs
-    .map((f) => fs.readFileSync(path.join(DIR_SRC, f), 'utf8'))
-    .join('\n\n');
-
-  vm.runInContext(codigo, contexto, { filename: 'apps-script-bundle.gs' });
+  const codigoFuente = opcionesEntorno.codigo || leerBackendDesdeDisco();
+  const contexto = compilarBackend(codigoFuente, sandbox);
 
   function ejecutar(nombre, ...args) {
     const fn = contexto[nombre];
@@ -480,4 +573,9 @@ function crearEntorno(opciones) {
   };
 }
 
-module.exports = { crearEntorno, formatearFecha, partesFechaTz };
+/* Exportación dual: módulo en Node y global en el navegador. */
+
+const API_RUNTIME = { crearEntorno, formatearFecha, partesFechaTz };
+
+if (enNodo) module.exports = API_RUNTIME;
+if (typeof window !== 'undefined') window.HmiRuntime = API_RUNTIME;

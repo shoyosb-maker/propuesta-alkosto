@@ -79,7 +79,9 @@ propuesta Alkosto/
 │   └── jscore.html, js1..3.html # Cliente: API, router, vistas
 ├── dev/
 │   ├── runtime.js              # Emulación local de Apps Script
-│   └── preview.js              # Servidor de previsualización
+│   ├── preview.js              # Servidor de previsualización
+│   └── build-demo.js           # Genera el index.html autónomo
+├── index.html                  # Demo autónomo (generado, no editar)
 ├── tests/hmi.test.js           # Pruebas de backend sobre el runtime
 ├── scripts/check.js            # Verificación estática
 └── docs/                       # Arquitectura, modelo de datos, roadmap y escalamiento
@@ -239,29 +241,48 @@ La hoja `Config` centraliza los parámetros (se puede editar directamente):
 
 ---
 
-## 8. Desarrollo local (sin cuenta de Google)
+## 8. Demo y desarrollo local (sin cuenta de Google)
 
 El proyecto incluye un runtime que emula SpreadsheetApp, DriveApp, PropertiesService,
 LockService, Utilities, ContentService, HtmlService y ScriptApp. Ejecuta **el mismo código
 `.gs`** que se despliega.
 
+### 8.1 Demo sin servidor (recomendado para presentar)
+
+El `index.html` de la raíz es un **demo autónomo**: lleva dentro la interfaz real, el backend
+`.gs` y el runtime emulado en un único archivo. Se abre con doble clic (`file://`) o se publica
+tal cual en GitHub Pages; no necesita Node, ni cuenta de Google, ni conexión a internet.
+
+- No hay nada que instalar ni iniciar: se puede enviar el archivo y abrirlo.
+- Los datos viven en memoria: recargar la página reinicia el demo a los datos semilla.
+- Las acciones reales funcionan igual (cargar documentos, aprobar procesos, resolver alarmas,
+  construir el gestor documental, preguntar al asistente).
+
+```powershell
+npm run build:demo  # regenera index.html desde src/ y dev/runtime.js
+```
+
+`index.html` es un artefacto generado: se edita `src/` y se vuelve a compilar. `npm run verify`
+falla si quedó desactualizado.
+
+### 8.2 Previsualización con servidor (desarrollo)
+
 ```powershell
 npm run preview     # http://localhost:5173
 ```
 
+Útil mientras se itera: sirve la misma interfaz y refresca la telemetría cada 3 minutos.
 La previsualización guarda los datos en memoria y reinicia al detener el proceso.
 
-**Acceso directo:** el `index.html` de la raíz es un lanzador. Al abrirlo (incluso con
-doble clic, sin servidor web adicional) comprueba si la previsualización está activa y
-abre el HMI; si no lo está, muestra el comando para iniciarla.
-
 > No abras `src/index.html` directamente en el navegador: es una plantilla de Apps Script
-> con `<?!= include(...) ?>`, que solo resuelve HtmlService o el servidor de previsualización.
+> con `<?!= include(...) ?>`, que solo resuelve HtmlService o `npm run preview`.
+
+### 8.3 Verificación
 
 ```powershell
 npm run check       # sintaxis .gs, <script>, includes y manifiesto
 npm test            # pruebas de backend (17 casos)
-npm run verify      # check + test
+npm run verify      # check + demo al día + test
 ```
 
 Cobertura de pruebas: instalación idempotente, KPIs, clasificación documental y expedientes,
